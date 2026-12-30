@@ -13,18 +13,27 @@ disc image of WWE All Stars (USA/Europe) and its Title Update 2, both dumped fro
 console. DLC is optional and comes from your console too. The launcher checks every file
 and refuses anything else.
 
+<p align="center">
+  <a href="https://recomplauncher.com/game/wwe-allstars-recomp"><picture><source media="(prefers-color-scheme: dark)" srcset="https://recomplauncher.com/assets/press/launcher/badge-light.svg"><img alt="Get it on RecompLauncher" src="https://recomplauncher.com/assets/press/launcher/badge-dark.svg" height="48"></picture></a>
+</p>
+
 **[Download the latest release](../../releases/latest)** · [What works](#what-works) ·
 [Install](#play-it) · [FAQ](#faq) · [Build from source](#build-from-source)
+
+**How to play:** download and extract the zip, open `WWEAllStarsLauncher.exe`, choose your
+`.iso` and Title Update 2, then press **Play**. You can also get it through
+[RecompLauncher](https://recomplauncher.com/game/wwe-allstars-recomp). The full steps are in
+[Play it](#play-it).
 
 <!-- The 30 s teaser plays here: drag out/launch/WWE-AllStars-Recomp-teaser-720p.mp4 into
      GitHub's editor and put the github.com/user-attachments URL it gives on its own line. -->
 
 <p align="center">
-  <a href="https://youtu.be/aYn1RfyKkZc">
-    <img src="docs/images/video-card.jpg" alt="Watch the full match on YouTube: Chris Jericho vs CM Punk" width="80%">
+  <a href="https://youtu.be/J-UFrQblYk0">
+    <img src="docs/images/video-card.jpg" alt="Watch the 2.1 trailer on YouTube" width="80%">
   </a>
   <br>
-  <sub>The full match on YouTube, Chris Jericho vs CM Punk, recorded on Windows 11 with an RX 7900 XT</sub>
+  <sub>The 2.1 trailer on YouTube, up to 4K at 60 fps</sub>
 </p>
 
 ## What works
@@ -33,7 +42,8 @@ and refuses anything else.
 | --- | --- |
 | Tested and playable | Exhibition 1v1 with entrances, finishers and the result screen; Path of Champions; Fantasy Warfare; Create a Superstar; 4 local players; DLC wrestlers (Million Dollar Pack); online Player Match |
 | Tested hardware | Windows 11 with an AMD Radeon RX 7900 XT or an Intel HD Graphics 520; Steam Deck on SteamOS through Proton, at 60 fps on the Low preset; desktop Linux (CachyOS, GE-Proton) with the RX 7900 XT |
-| Not tested yet | NVIDIA GPUs, newer Intel GPUs, Windows 10 |
+| Reported working by players, not tested by us | NVIDIA cards from the GTX 1050 Ti to the RTX 5080, Windows 10, and an Intel Arc B570 on Linux ([player reports](https://recomplauncher.com/game/wwe-allstars-recomp) for 2.0.0) |
+| Not tested yet | Newer Intel integrated GPUs; one player reported a crash on Iris Xe |
 | Not supported | Ranked Match and leaderboards; the in-game store (add DLC from the launcher) |
 
 The game runs at its original 60 frames per second, on the Steam Deck too. Anything not
@@ -293,7 +303,7 @@ install.
 
 ### RecompLauncher
 
-The port works with [RecompLauncher](https://recomplauncher.com): it asks for your disc
+The port works with [RecompLauncher](https://recomplauncher.com/game/wwe-allstars-recomp): it asks for your disc
 image, Title Update 2 and optional DLC, sets the game up, shows the settings on its own page
 and starts the game without the launcher window. Everything the game writes then goes in the
 `recompdata` folder beside it. To add a mod, choose **Open Mods Folder** in the game's settings
