@@ -10,7 +10,9 @@ param(
     [ValidateRange(1, 64)][int]$Jobs = 4,
     [string]$VisualStudioRoot = 'C:/Program Files (x86)/Microsoft Visual Studio/18/BuildTools',
     # Reuse the existing builds (after a manual build) instead of building again.
-    [switch]$SkipBuild
+    [switch]$SkipBuild,
+    # A launcher-only release: the game files of an earlier release's game/ folder, unchanged. Use with -SkipBuild.
+    [string]$GameFrom
 )
 $ErrorActionPreference = 'Stop'
 . "$PSScriptRoot/Invoke-Hidden.ps1"
@@ -27,7 +29,7 @@ if (!$SkipBuild) {
     & "$PSScriptRoot/build.ps1" -Action Launcher -Jobs $Jobs
 }
 Set-Location $projectRoot
-$gameBuild = "$projectRoot/out/build/win-amd64-relwithdebinfo-vulkan"
+$gameBuild = if ($GameFrom) { (Resolve-Path -LiteralPath $GameFrom).Path } else { "$projectRoot/out/build/win-amd64-relwithdebinfo-vulkan" }
 $launcherBuild = "$projectRoot/out/launcher/publish"
 $converterCompiler = "$projectRoot/.tools/xenosrecomp/thirdparty/dxc-bin/bin/x64/dxcompiler.dll"
 # RelWithDebInfo runtime DLLs carry the SDK's "rd" suffix.
