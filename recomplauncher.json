@@ -38,8 +38,32 @@
       "id": "dlc1",
       "role": "dlc",
       "optional": true,
-      "label": "Million Dollar Pack",
-      "help": "The DLC with extra wrestlers, if you bought it: its package file from your console, or a zip.",
+      "label": "Million Dollar Pack (Pack 1)",
+      "help": "Million Dollar Man, Ted DiBiase, Dusty Rhodes, Cody Rhodes and Honky Tonk Man. If you bought it: its package file from your console, or a zip.",
+      "formats": [
+        {
+          "type": "file"
+        }
+      ]
+    },
+    {
+      "id": "dlc2",
+      "role": "dlc",
+      "optional": true,
+      "label": "All-Time Greats Pack",
+      "help": "Hawk, Animal, Jerry Lawler, Chris Jericho and R-Truth. If you bought it: its package file from your console, or a zip.",
+      "formats": [
+        {
+          "type": "file"
+        }
+      ]
+    },
+    {
+      "id": "dlc3",
+      "role": "dlc",
+      "optional": true,
+      "label": "Southern Charisma Pack",
+      "help": "Big Boss Man, Michael Hayes and Mark Henry. If you bought it: its package file from your console, or a zip.",
       "formats": [
         {
           "type": "file"
@@ -55,7 +79,9 @@
       "--setup",
       "--iso={input:game}",
       "--title-update={input:update}",
-      "--add-dlc={input:dlc1}"
+      "--add-dlc={input:dlc1}",
+      "--add-dlc2={input:dlc2}",
+      "--add-dlc3={input:dlc3}"
     ],
     "label": "Copying your game and preparing its graphics",
     "done": [

@@ -125,6 +125,22 @@ def settings(schema):
     return rows
 
 
+# R-Truth was a free download of his own, out the same day as All-Time Greats. That their package
+# holds him is inferred, as Pack 1 holds the free Honky Tonk Man; no real package was checked.
+DLC = [
+    ("dlc1", "Million Dollar Pack (Pack 1)",
+     "Million Dollar Man, Ted DiBiase, Dusty Rhodes, Cody Rhodes and Honky Tonk Man."),
+    ("dlc2", "All-Time Greats Pack", "Hawk, Animal, Jerry Lawler, Chris Jericho and R-Truth."),
+    ("dlc3", "Southern Charisma Pack", "Big Boss Man, Michael Hayes and Mark Henry."),
+]
+
+
+def dlc(id, label, wrestlers):
+    return {"id": id, "role": "dlc", "optional": True, "label": label,
+            "help": f"{wrestlers} If you bought it: its package file from your console, or a zip.",
+            "formats": [{"type": "file"}]}
+
+
 def manifest(schema):
     launcher = ["WWEAllStarsLauncher.exe"]
     return {
@@ -149,19 +165,13 @@ def manifest(schema):
                         "A zip with it works too.",
                 "formats": [{"type": "file"}],
             },
-            {
-                "id": "dlc1",
-                "role": "dlc",
-                "optional": True,
-                "label": "Million Dollar Pack",
-                "help": "The DLC with extra wrestlers, if you bought it: its package file from your console, or a zip.",
-                "formats": [{"type": "file"}],
-            },
+            *(dlc(*pack) for pack in DLC),
         ],
         "prepare": {
             "program": launcher,
             # The flag and its file are one argument: a file that isn't given leaves the whole of it out.
-            "args": ["--setup", "--iso={input:game}", "--title-update={input:update}", "--add-dlc={input:dlc1}"],
+            "args": ["--setup", "--iso={input:game}", "--title-update={input:update}",
+                     "--add-dlc={input:dlc1}", "--add-dlc2={input:dlc2}", "--add-dlc3={input:dlc3}"],
             "label": "Copying your game and preparing its graphics",
             "done": ["{data}/gamedata/.wweallstars-setup", "{data}/updatedata/.wweallstars-update"],
             "keeps_copy": True,

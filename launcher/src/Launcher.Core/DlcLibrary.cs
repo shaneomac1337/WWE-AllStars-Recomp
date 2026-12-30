@@ -1,5 +1,6 @@
 using System.Buffers.Binary;
 using System.Text;
+using System.Text.RegularExpressions;
 
 namespace WweAllStars.Launcher.Core;
 
@@ -20,7 +21,7 @@ public readonly record struct DlcProgress(bool Unpacking, long Done, long Total)
 /// source package is only read, never copied. Re-adding a pack replaces it. Unpacking happens in a
 /// staging folder beside the title's folders, not in <c>00000002</c>, which the game lists whole.
 /// </summary>
-public sealed class DlcLibrary(string userDataDirectory)
+public sealed partial class DlcLibrary(string userDataDirectory)
 {
     /// <summary>The Million Dollar Pack's package file name.</summary>
     public const string Pack1FileName = "F5B3E0579C2BD2939FD88B0E0A936E8095E284D754";
@@ -31,13 +32,24 @@ public sealed class DlcLibrary(string userDataDirectory)
     private const int MaxFileName = 42;
     private const uint FullLicense = 0xFFFFFFFF;
 
-    // Packs known by their console file name: the display name their header carries and their
-    // wrestlers (the package's Xe-Game.ini lists only character IDs).
+    // Packs known by their console file name: the display name their header carries and their wrestlers.
     private static readonly Dictionary<string, (string Name, string[] Wrestlers)> Known = new(StringComparer.OrdinalIgnoreCase)
     {
         [Pack1FileName] = ("WWE ALL STARS PACK 1",
             ["Million Dollar Man", "Honky Tonk Man", "Dusty Rhodes", "Ted DiBiase Jr", "Cody Rhodes"]),
     };
+
+    // A pack's Xe-Game.ini lists its wrestlers by character ID. The names are the disc's
+    // (CombinedGlobalCharacters.xxx); 126 has none there and is the one DLC entry left for Big Boss Man.
+    private static readonly Dictionary<int, string> DlcWrestlers = new()
+    {
+        [110] = "Million Dollar Man", [116] = "Honky Tonk Man", [117] = "Dusty Rhodes", [121] = "Hawk", [122] = "Animal",
+        [123] = "Jerry Lawler", [124] = "Michael Hayes", [126] = "Big Boss Man", [210] = "Chris Jericho",
+        [212] = "Ted DiBiase Jr", [219] = "Cody Rhodes", [221] = "Mark Henry", [226] = "R-Truth",
+    };
+
+    [GeneratedRegex(@"^\s*\+?CharacterData_(\d+)\s*=", RegexOptions.Multiline | RegexOptions.IgnoreCase)]
+    private static partial Regex CharacterLine();
 
     private string TitleRoot => Path.Combine(userDataDirectory, "0000000000000000", "54510866");
     public string ContentDirectory => Path.Combine(TitleRoot, "00000002");
@@ -189,7 +201,23 @@ public sealed class DlcLibrary(string userDataDirectory)
         var bytes = Directory.EnumerateFiles(folder, "*", SearchOption.AllDirectories).Sum(path => new FileInfo(path).Length);
         var name = ReadHeaderName(fileName);
         if (Known.TryGetValue(fileName, out var known)) return new DlcPack(fileName, name ?? known.Name, known.Wrestlers, bytes);
-        return new DlcPack(fileName, name ?? fileName, [], bytes);
+        return new DlcPack(fileName, name ?? fileName, WrestlersIn(folder), bytes);
+    }
+
+    private static List<string> WrestlersIn(string folder)
+    {
+        try
+        {
+            return Directory.EnumerateFiles(folder, "Xe-Game.ini", new EnumerationOptions
+                { RecurseSubdirectories = true, MatchCasing = MatchCasing.CaseInsensitive })
+                .SelectMany(path => CharacterLine().Matches(File.ReadAllText(path, Encoding.Latin1)))
+                .Select(line => int.TryParse(line.Groups[1].Value, out var id) ? DlcWrestlers.GetValueOrDefault(id) : null)
+                .OfType<string>().Distinct().ToList();
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            return []; // Only a label on the DLC page.
+        }
     }
 
     private string HeaderPath(string fileName) => Path.Combine(HeadersDirectory, fileName + ".header");

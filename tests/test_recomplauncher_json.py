@@ -33,6 +33,7 @@ class RecompLauncherJsonTests(unittest.TestCase):
         source = (rl.ROOT / "launcher/src/Launcher.Core/EasySetup.cs").read_text(encoding="utf-8")
         for entry in self.data["inputs"]:
             self.assertIn(f'Input = "{entry["id"]}"', source)
+            self.assertEqual(sum(f'{{input:{entry["id"]}}}' in arg for arg in self.data["prepare"]["args"]), 1)
         for name in "NotSetUp", "AlreadyRunning", "GpuFailure":
             self.assertIn(re.search(name + r"ExitCode = (\d+)", source).group(1), self.data["exit_codes"])
 

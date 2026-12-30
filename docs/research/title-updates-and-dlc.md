@@ -153,6 +153,14 @@ both images. Scripts and dumps live in the session scratchpad, not the repo.
   (117), Ted DiBiase Jr (212) and Cody Rhodes (219). This confirms the ini
   fragment pattern guessed in C.2.
 
+**All DLC** (2026-12-31, THQ's press releases and archived store pages): 13 wrestlers. Pack 1 holds the
+Million Dollar Pack, the American Dream Pack and Honky Tonk Man. The other two sold packs are All-Time
+Greats (Hawk 121, Animal 122, Jerry Lawler 123, Chris Jericho 210) and Southern Charisma (Michael Hayes
+124, Big Boss Man 126, Mark Henry 221). R-Truth (226) was free on his own; his package
+is probably All-Time Greats (same release day; Pack 1 holds the free Honky Tonk Man too), not checked. IDs and names are from `CombinedGlobalCharacters.xxx`, except 126, which has no name there and
+is the only DLC entry left. The launcher reads a pack's wrestlers from its `Xe-Game.ini`, and
+RecompLauncher has one row per pack.
+
 ## A. Title updates
 
 ### A.1 Which TUs exist

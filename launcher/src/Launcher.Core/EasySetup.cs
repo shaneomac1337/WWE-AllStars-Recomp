@@ -18,7 +18,7 @@ public sealed class EasySetup(LauncherOptions options, IPrepareRunner pipelineRu
     Action<double, string>? onProgress = null)
 {
     /// <summary>The input ids in <c>recomplauncher.json</c>.</summary>
-    public const string GameInput = "game", TitleUpdateInput = "update", DlcInput = "dlc1";
+    public const string GameInput = "game", TitleUpdateInput = "update", DlcInput = "dlc1", Dlc2Input = "dlc2", Dlc3Input = "dlc3";
 
     /// <summary><c>--play</c>'s own exit codes, which <c>recomplauncher.json</c> explains to the player.</summary>
     public const int NotSetUpExitCode = 20, AlreadyRunningExitCode = 21, GpuFailureExitCode = 22;
@@ -105,16 +105,17 @@ public sealed class EasySetup(LauncherOptions options, IPrepareRunner pipelineRu
                 using var intake = Scan(update);
                 TitleUpdateSetup.Choose(intake);
             });
-        if (HasDlc)
-            ForInput(DlcInput, () =>
+        foreach (var (id, path) in ChosenDlc)
+            ForInput(id, () =>
             {
-                using var intake = Scan(options.AddDlc!);
+                using var intake = Scan(path);
                 DlcLibrary.Choose(intake);
             });
     }
 
     // The copy the player set up with may be deleted since: the pack is installed then.
-    private bool HasDlc => File.Exists(options.AddDlc) || Directory.Exists(options.AddDlc);
+    private List<(string Input, string Path)> ChosenDlc =>
+        options.AddDlc.Where(dlc => File.Exists(dlc.Path) || Directory.Exists(dlc.Path)).ToList();
 
     private static PackageIntakeResult Scan(string input) => PackageIntake.Scan([input], Path.GetTempPath(), CancellationToken.None);
 
@@ -147,17 +148,22 @@ public sealed class EasySetup(LauncherOptions options, IPrepareRunner pipelineRu
 
     private void AddDlc()
     {
-        if (!HasDlc) return;
-        var input = options.AddDlc!;
+        var chosen = ChosenDlc;
         var library = new DlcLibrary(_layout.UserDataDirectory);
-        var installed = library.Installed().Select(pack => pack.FileName).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        ForInput(DlcInput, () =>
+        for (var i = 0; i < chosen.Count; i++)
         {
-            using var intake = Scan(input);
-            foreach (var package in DlcLibrary.Choose(intake).Where(package => !installed.Contains(Path.GetFileName(package))))
-                library.Install(package, new ProgressRelay<DlcProgress>(value =>
-                    Build(TitleUpdateEnd, _dlcEnd, value.Fraction, "Adding DLC")), CancellationToken.None);
-        });
+            var (id, path) = chosen[i];
+            var share = (_dlcEnd - TitleUpdateEnd) / chosen.Count;
+            var from = TitleUpdateEnd + share * i;
+            var installed = library.Installed().Select(pack => pack.FileName).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            ForInput(id, () =>
+            {
+                using var intake = Scan(path);
+                foreach (var package in DlcLibrary.Choose(intake).Where(package => !installed.Contains(Path.GetFileName(package))))
+                    library.Install(package, new ProgressRelay<DlcProgress>(value =>
+                        Build(from, from + share, value.Fraction, "Adding DLC")), CancellationToken.None);
+            });
+        }
     }
 
     /// <summary>As the window's setup: a new player starts on the preset the game suggests for their GPU.</summary>

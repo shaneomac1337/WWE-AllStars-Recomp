@@ -16,7 +16,8 @@ namespace WweAllStars.Launcher.Core;
 /// <c>--extract</c> unpacks it next to the game data (it requires TU2), <c>--repair</c> repairs the
 /// update folder from it, and alone it adds TU2 to a finished install (the 0.9.0 upgrade).
 /// <c>--tu-manifest</c> replaces the built-in TU2 manifest. <c>--add-dlc &lt;path&gt;</c> checks and
-/// installs the DLC packs in a package, folder or archive. <c>--setup</c> does all of it in one go
+/// installs the DLC packs in a package, folder or archive; <c>--add-dlc2</c> and <c>--add-dlc3</c> take
+/// another launcher's second and third DLC file. <c>--setup</c> does all of it in one go
 /// for another launcher, from <c>--iso</c>, <c>--title-update</c> and <c>--add-dlc</c>, and
 /// <c>--play</c> starts the game without this window (<see cref="EasySetup"/>). <c>--data</c>
 /// puts everything that is written in another folder; without it, <c>RECOMPLAUNCHER_DATA</c> does.
@@ -36,7 +37,8 @@ public sealed record LauncherOptions(PortableLayout Layout, bool PrintArguments)
     public bool PreparePipelines { get; init; }
     public string? TitleUpdate { get; init; }
     public string? TitleUpdateManifestPath { get; init; }
-    public string? AddDlc { get; init; }
+    /// <summary>The DLC to add: the file, and the row of <see cref="EasySetup"/> it was chosen in.</summary>
+    public IReadOnlyList<(string Input, string Path)> AddDlc { get; init; } = [];
 
     /// <summary>Prepare everything the game needs, for another launcher.</summary>
     public bool Setup { get; init; }
@@ -65,7 +67,7 @@ public sealed record LauncherOptions(PortableLayout Layout, bool PrintArguments)
     private readonly string? _shaderConverter;
 
     public bool Headless => Setup || Play || PrintArguments || VerifyImage is not null || ExtractImage is not null || RepairImage is not null ||
-        PrepareShaders || PreparePipelines || TitleUpdate is not null || AddDlc is not null;
+        PrepareShaders || PreparePipelines || TitleUpdate is not null || AddDlc.Count > 0;
 
     public DiscManifest Manifest => ManifestPath is null ? DiscManifest.Supported : LoadManifest(ManifestPath);
 
@@ -82,10 +84,11 @@ public sealed record LauncherOptions(PortableLayout Layout, bool PrintArguments)
         args = [.. args.SelectMany(SplitValue)];
         string root = launcherDirectory;
         string? gameData = null, game = null, verify = null, extract = null, repair = null, manifest = null, xenosRecomp = null,
-            titleUpdate = null, titleUpdateManifest = null, addDlc = null, iso = null, data = null;
+            titleUpdate = null, titleUpdateManifest = null, iso = null, data = null;
         bool printArguments = false, restart = false, prepareShaders = false, preparePipelines = false, reduceEffects = false,
             setup = false, play = false, ownRoot = true;
         var debugCrash = LauncherDebugCrash.None;
+        var addDlc = new List<(string Input, string Path)>();
         for (var i = 0; i < args.Count; i++)
         {
             switch (args[i])
@@ -104,7 +107,9 @@ public sealed record LauncherOptions(PortableLayout Layout, bool PrintArguments)
                 case "--xenosrecomp": xenosRecomp = Value(args, ref i); break;
                 case "--title-update": titleUpdate = Value(args, ref i); break;
                 case "--tu-manifest": titleUpdateManifest = Value(args, ref i); break;
-                case "--add-dlc": addDlc = Value(args, ref i); break;
+                case "--add-dlc": addDlc.Add((EasySetup.DlcInput, Value(args, ref i))); break;
+                case "--add-dlc2": addDlc.Add((EasySetup.Dlc2Input, Value(args, ref i))); break;
+                case "--add-dlc3": addDlc.Add((EasySetup.Dlc3Input, Value(args, ref i))); break;
                 case "--setup": setup = true; break;
                 case "--iso": iso = Value(args, ref i); break;
                 case "--play": play = true; break;
@@ -236,7 +241,7 @@ public static class HeadlessCommands
                 Repair(options, repair, output);
                 RepairTitleUpdate(options, output);
             }
-            if (options.AddDlc is { } dlc) AddDlc(options, dlc, output);
+            foreach (var (_, path) in options.AddDlc) AddDlc(options, path, output);
             if (options.PrepareShaders) PrepareShaders(options, output);
             if (options.PreparePipelines) PreparePipelines(options, output);
         }

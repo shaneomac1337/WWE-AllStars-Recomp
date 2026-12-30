@@ -75,6 +75,38 @@ public sealed class EasySetupTests : IDisposable
         Assert.DoesNotContain(lines, line => line.Contains("Copying") || line.Contains("Unpacking"));
     }
 
+    private string Dlc(string name, string file)
+    {
+        var package = new TestStfs { DisplayName = name };
+        package.Files.Add((name + "/Shared.xxx", TestStfs.Content(9000, 51)));
+        return package.WriteTo(Path.Combine(_root, "dumps", file));
+    }
+
+    [Fact]
+    public void Every_dlc_file_is_added()
+    {
+        var (lines, error) = Setup("--iso=" + Iso, "--title-update=" + Update,
+            "--add-dlc=" + Dlc("PACK 1", "AAAA"), "--add-dlc2=" + Dlc("PACK 2", "BBBB"), "--add-dlc3=" + Dlc("PACK 3", "CCCC"));
+
+        Assert.Null(error);
+        Assert.Equal(["PACK 1", "PACK 2", "PACK 3"],
+            new DlcLibrary(Path.Combine(Data, "userdata")).Installed().Select(pack => pack.DisplayName));
+        Assert.Contains(lines, line => line.EndsWith("Adding DLC"));
+    }
+
+    [Fact]
+    public void A_wrong_dlc_file_sends_the_player_back_to_its_own_row()
+    {
+        var wrong = Path.Combine(_root, "wrong");
+        File.WriteAllText(wrong, "not a pack");
+
+        var (lines, error) = Setup("--iso=" + Iso, "--title-update=" + Update, "--add-dlc=" + Dlc("PACK 1", "AAAA"), "--add-dlc3=" + wrong);
+
+        Assert.NotNull(error);
+        Assert.StartsWith("wrong-input dlc3 ", lines[^1]);
+        Assert.DoesNotContain(lines, line => line.Contains("Copying"));
+    }
+
     [Fact]
     public void A_wrong_disc_sends_the_player_back_to_the_disc()
     {

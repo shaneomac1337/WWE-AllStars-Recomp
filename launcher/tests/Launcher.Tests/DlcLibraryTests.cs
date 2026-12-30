@@ -78,6 +78,15 @@ public sealed class DlcLibraryTests : IDisposable
     }
 
     [Fact]
+    public void Another_packs_wrestlers_are_read_from_its_ini()
+    {
+        var ini = Encoding.ASCII.GetBytes("[AvailableCharacters]\r\nCharacterData_126=1\r\nCharacterData_124=2\r\nCharacterData_221=4\r\nCharacterData_999=8\r\n");
+        Assert.Equal(["Big Boss Man", "Michael Hayes", "Mark Henry"],
+            Install(Pack("0123456789ABCDEF0123456789ABCDEF0123456789", "WWE ALL STARS PACK 3",
+                files: [("Phase3/AI__Xe-Game.ini", [1, 2]), ("Phase3/Xe-Game.ini", ini)])).Wrestlers);
+    }
+
+    [Fact]
     public void Re_adding_a_pack_replaces_it()
     {
         Install(Pack());
