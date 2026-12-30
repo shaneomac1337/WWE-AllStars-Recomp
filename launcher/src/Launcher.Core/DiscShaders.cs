@@ -74,7 +74,7 @@ public static class DiscShaders
 /// shader reader needs: decompression, the name, import and export tables, and the
 /// <c>SeekFreeShaderCache</c> records.
 /// </summary>
-internal static class Ue3Package
+public static class Ue3Package
 {
     private const uint XenonPlatform = 2;
 

@@ -285,6 +285,7 @@ public sealed class ModLibraryTests : IDisposable
     [Fact]
     public void An_update_folder_that_cant_be_deleted_for_a_rebuild_stops_Play_and_names_it()
     {
+        Assert.SkipUnless(OperatingSystem.IsWindows(), "only Windows refuses to delete an open file");
         var tu2 = Tu2();
         Mod("Hogan", null, ("CHR_101_A.xxx", PlainPackage));
         var library = LibraryWithOn("Hogan");

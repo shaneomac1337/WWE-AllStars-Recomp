@@ -51,4 +51,6 @@ ImGui page and others, and the owner chose in its §8.
 - Unsigned files show SmartScreen's "Windows protected your PC"; the README
   must explain "More info" → "Run anyway".
 - Native AOT needs the MSVC linker on the build machine (found through
-  `vswhere`), like the game build.
+  `vswhere`), like the game build. On Linux the pinned LLVM's `lld-link` links
+  it instead: .NET compiles for Windows there but does not support the link
+  step, so `Launcher.App.csproj` turns its refusal off (`WindowsSdkCopy`).

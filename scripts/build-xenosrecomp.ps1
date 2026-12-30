@@ -26,6 +26,11 @@ catch {
     $null = Invoke-Hidden $git @('-C', $source, 'apply', '--check', $patch)
     $null = Invoke-Hidden $git @('-C', $source, 'apply', $patch)
 }
+if ($IsLinux) {
+    # The game carries the converter (ADR-0029) and its build compiles the sources patched here.
+    Write-Output 'XenosRecomp patched. The separate converter program builds on Windows only.'
+    return
+}
 $llvm = "$projectRoot/.tools/llvm-21.1.8/bin"
 $cmakeRoot = "$VisualStudioRoot/Common7/IDE/CommonExtensions/Microsoft/CMake"
 $cmake = "$cmakeRoot/CMake/bin/cmake.exe"

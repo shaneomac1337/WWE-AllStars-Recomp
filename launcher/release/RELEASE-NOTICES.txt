@@ -10,6 +10,9 @@ game\wweallstars.exe and its DLLs
   the libraries it builds in.
   AMD FidelityFX SDK (CAS and FSR 1 output filters), when built in:
   FidelityFX-SDK-LICENSE.txt
+  Recomp Achievements library: RecompAchievements-LICENSE.txt, and its rcheevos and
+  cJSON parts (MIT): RecompAchievements-rcheevos-LICENSE.txt,
+  RecompAchievements-cJSON-LICENSE.txt.
 
 WWEAllStarsLauncher.exe
   launcher-THIRD-PARTY-NOTICES.txt (Avalonia, .NET, SkiaSharp, HarfBuzzSharp,

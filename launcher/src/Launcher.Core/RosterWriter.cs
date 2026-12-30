@@ -17,6 +17,13 @@ public sealed record RosterEntry(int Id, int Template, IReadOnlyDictionary<strin
     public string CharacterName => Properties["CharacterName"];
 }
 
+/// <summary>
+/// An attire added to a wrestler: a copy of the attire <paramref name="Source"/> (A is his first)
+/// whose packages, <c>CHR_&lt;id&gt;_&lt;letter&gt;</c> and the entrance's <c>_C</c>, have the letter
+/// <paramref name="Letter"/>.
+/// </summary>
+public sealed record RosterAttire(int Id, char Source, char Letter);
+
 /// <summary>A roster entry of a package, by the two names a mod's entry is checked against.</summary>
 public sealed record RosterName(int Id, string CodeName, string CharacterName);
 
@@ -34,11 +41,12 @@ public static class RosterWriter
     /// written in, uncompressed. With no entries it is the unpacked package, byte for byte.
     /// </summary>
     /// <exception cref="InvalidDataException">The package is damaged or not a roster, or an entry doesn't fit its template.</exception>
-    public static byte[] Write(byte[] package, IReadOnlyList<RosterEntry> entries)
+    public static byte[] Write(byte[] package, IReadOnlyList<RosterEntry> entries, IReadOnlyList<RosterAttire>? attires = null)
     {
         var roster = RosterPackage.Read(Ue3Package.Unpacked(package));
         var writer = new RosterEntryWriter(roster);
         foreach (var entry in entries) writer.Fill(entry);
+        foreach (var attire in attires ?? []) writer.AddAttire(attire);
         return writer.Write();
     }
 
@@ -402,6 +410,76 @@ internal sealed class RosterEntryWriter(RosterPackage package)
             body = Set(body, property, kind, value, entry);
         }
         _bodies[target] = body;
+    }
+
+    /// <summary>
+    /// Appends an attire to an entry's <c>CostumesArray</c>, which the select screen cycles through:
+    /// the source attire's element with asset references of its own.
+    /// </summary>
+    public void AddAttire(RosterAttire attire)
+    {
+        var target = package.EntryIndex(attire.Id);
+        var body = _bodies.GetValueOrDefault(target) ?? package.Body(target);
+        var properties = package.Walk(body);
+        if (properties.Top.GetValueOrDefault(Costumes) is not { Type: "ArrayProperty" } array)
+            throw new InvalidDataException($"Roster entry {attire.Id} has no attires.");
+        var source = Package(attire.Id, attire.Source);
+        var count = RosterWriter.I32(body, array.Value);
+        var element = Enumerable.Range(0, count).Cast<int?>().FirstOrDefault(i =>
+            properties.Leaves.FirstOrDefault(leaf => leaf.Path == $"{Costumes}.{i}.Model") is { } model
+            && AssetText(RosterWriter.I32(body, model.Value)).StartsWith(source + ".", StringComparison.OrdinalIgnoreCase))
+            ?? throw new InvalidDataException($"Roster entry {attire.Id} has no attire {source}.");
+        int StartOf(int i) => i == count ? array.End : properties.Leaves.Where(leaf => leaf.Path.StartsWith($"{Costumes}.{i}.", StringComparison.Ordinal)).Min(leaf => leaf.Tag);
+        var (start, end) = (StartOf(element), StartOf(element + 1));
+
+        var copy = body[start..end];
+        foreach (var leaf in properties.Leaves.Where(leaf => leaf.Type == "ObjectProperty" && leaf.Tag >= start && leaf.Tag < end))
+        {
+            var asset = RosterWriter.I32(body, leaf.Value);
+            if (!IsReference(asset)) continue;
+            var name = AssetText(asset);
+            var of = name.Split('.')[0];
+            if (!of.Equals(source, StringComparison.OrdinalIgnoreCase) && !of.Equals(source + "_C", StringComparison.OrdinalIgnoreCase)) continue;
+            var added = AddReference(asset, target);
+            SetAsset(added, name.Replace(source, Package(attire.Id, attire.Letter), StringComparison.OrdinalIgnoreCase));
+            BinaryPrimitives.WriteInt32BigEndian(copy.AsSpan(leaf.Value - start), added);
+        }
+        var result = (byte[])[.. body[..array.End], .. copy, .. body[array.End..]];
+        BinaryPrimitives.WriteInt32BigEndian(result.AsSpan(array.Value), count + 1);
+        BinaryPrimitives.WriteInt32BigEndian(result.AsSpan(array.Tag + 16), array.Size + copy.Length);
+        _bodies[target] = result;
+    }
+
+    private const string Costumes = "CostumesArray";
+
+    private static string Package(int id, char letter) => string.Create(CultureInfo.InvariantCulture, $"CHR_{id}_{letter}");
+
+    private bool IsReference(int asset) => package.IsAssetReference(asset) || asset > package.Exports.Count;
+
+    private byte[] BodyOf(int asset) =>
+        asset > package.Exports.Count ? _added[asset - package.Exports.Count - 1].Body : _bodies.GetValueOrDefault(asset) ?? package.Body(asset);
+
+    /// <summary>What an asset reference names, empty when it names nothing.</summary>
+    private string AssetText(int asset)
+    {
+        if (!IsReference(asset)) return "";
+        var body = BodyOf(asset);
+        return package.Walk(body).Top.GetValueOrDefault("m_AssetName") is { Type: "StrProperty" } name ? RosterPackage.ReadString(body, name.Value).Text : "";
+    }
+
+    /// <summary>A new asset-reference export of <paramref name="outer"/>, a copy of <paramref name="asset"/>.</summary>
+    private int AddReference(int asset, int outer)
+    {
+        var used = package.Exports.Concat(_added.Select(added => added.Entry))
+            .Where(export => RosterPackage.Outer(export) == outer).Select(export => RosterWriter.I32(export, 16)).ToHashSet();
+        var export = (byte[])(asset > package.Exports.Count ? _added[asset - package.Exports.Count - 1].Entry : package.Export(asset)).Clone();
+        BinaryPrimitives.WriteInt32BigEndian(export.AsSpan(8), outer);
+        var number = RosterWriter.I32(export, 16);
+        while (!used.Add(number)) number++;
+        BinaryPrimitives.WriteInt32BigEndian(export.AsSpan(16), number);
+        var index = NextIndex;
+        _added.Add((export, BodyOf(asset)));
+        return index;
     }
 
     private void SetAsset(int asset, string name)

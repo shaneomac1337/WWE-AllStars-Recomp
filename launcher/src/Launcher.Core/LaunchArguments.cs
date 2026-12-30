@@ -11,7 +11,8 @@ public static class LaunchArguments
     private const string RenderTargetPath = "--render_target_path_vulkan=fsi";
 
     /// <param name="updateDataRoot">The update folder the mod library prepared; TU2's own folder when null.</param>
-    public static IReadOnlyList<string> Build(PortableLayout layout, string sessionLogPath, string? updateDataRoot = null) =>
+    /// <param name="fullscreen">Fullscreen for this session only, over the player's own choice (RecompLauncher's Big Picture mode).</param>
+    public static IReadOnlyList<string> Build(PortableLayout layout, string sessionLogPath, string? updateDataRoot = null, bool fullscreen = false) =>
     [
         "--game_data_root=" + layout.GameDataDirectory,
         "--update_data_root=" + (updateDataRoot ?? layout.UpdateDataDirectory),
@@ -22,6 +23,7 @@ public static class LaunchArguments
         "--log_file=" + sessionLogPath,
         "--log_level=info",
         "--log_flush_interval=1",
+        .. fullscreen ? ["--fullscreen=true"] : Array.Empty<string>(),
     ];
 
     /// <summary>The prepare log: one file, outside the session folders, so it never counts as the latest session.</summary>

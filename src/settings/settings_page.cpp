@@ -18,12 +18,16 @@
 #include <rex/ui/keybinds.h>
 
 #include "settings/config_file.h"
+#include "settings/game_style.h"
+#include "settings/name_box.h"
 #include "settings/page_model.h"
 #include "settings/registry.h"
 
 namespace wwe::settings {
 
 namespace {
+
+using namespace style;
 
 class PageDialog;
 
@@ -40,65 +44,7 @@ struct State {
   std::atomic<bool> open_requested = false;  // combo seen, page not yet built
   std::mutex combo_mutex;
   ComboWatch combo;
-  ImFont* heading = nullptr;     // bold condensed, for the title and rows
-  ImFont* body = nullptr;        // for the help line
 } g;
-
-// Colours sampled from the game's OPTIONS and SOUND screens.
-constexpr ImU32 kWhite = IM_COL32(255, 255, 255, 255);
-constexpr ImU32 kGold = IM_COL32(250, 200, 40, 255);
-constexpr ImU32 kGrey = IM_COL32(140, 152, 175, 255);
-constexpr ImU32 kPanelTop = IM_COL32(6, 16, 48, 255), kPanelBottom = IM_COL32(2, 6, 22, 255);
-constexpr ImU32 kBarTop = IM_COL32(40, 120, 230, 245), kBarBottom = IM_COL32(10, 55, 150, 245);
-constexpr ImU32 kBarIdle = IM_COL32(14, 32, 78, 205);
-constexpr ImU32 kRuleOrange = IM_COL32(255, 140, 20, 255);
-
-// Maps the game's 1280x720 frame into the window the way Native shows the
-// game: stretched to fill it (at 16:9 that is a plain scale). x follows the
-// width, y and text sizes follow the height, so text keeps its shape.
-struct Frame {
-  float scale_x;
-  float scale;  // vertical, and for text
-  ImVec2 At(float x, float y) const { return {x * scale_x, y * scale}; }
-};
-
-Frame GameFrame() {
-  const ImVec2 size = ImGui::GetIO().DisplaySize;
-  return {size.x / 1280.0f, size.y / 720.0f};
-}
-
-// The gold-orange rule under the game's titles: bright in the middle, fading out.
-void Rule(ImDrawList* draw, const Frame& f, float y) {
-  const ImU32 clear = IM_COL32(255, 140, 20, 0);
-  const ImVec2 a = f.At(110, y), m = f.At(435, y + 3), b = f.At(760, y);
-  draw->AddRectFilledMultiColor(a, {m.x, m.y}, clear, kRuleOrange, kRuleOrange, clear);
-  draw->AddRectFilledMultiColor({m.x, a.y}, {b.x, m.y}, kRuleOrange, clear, clear, kRuleOrange);
-}
-
-void Text(ImDrawList* draw, ImFont* font, float size, const Frame& f, float x, float y, ImU32 color,
-          const std::string& text, float wrap = 0) {
-  draw->AddText(font ? font : ImGui::GetFont(), size * f.scale, f.At(x, y), color, text.c_str(),
-                nullptr, wrap * f.scale_x);
-}
-
-// Width of text drawn with Text, in frame x units.
-float TextWidth(ImFont* font, float size, const Frame& f, const std::string& text) {
-  font = font ? font : ImGui::GetFont();
-  return font->CalcTextSizeA(size, FLT_MAX, 0, text.c_str()).x * f.scale / f.scale_x;
-}
-
-void Arrow(ImDrawList* draw, const Frame& f, float x, float y, bool left) {
-  const float w = 12, h = 13;
-  const ImVec2 tip = f.At(left ? x : x + w, y);
-  const ImVec2 top = f.At(left ? x + w : x, y - h), bottom = f.At(left ? x + w : x, y + h);
-  draw->AddTriangleFilled(tip, top, bottom, kGold);
-}
-
-uint64_t NowMs() {
-  return uint64_t(std::chrono::duration_cast<std::chrono::milliseconds>(
-                      std::chrono::steady_clock::now().time_since_epoch())
-                      .count());
-}
 
 // The controller (user 0's real state under the hold), plus the keyboard's
 // arrows, Enter and Esc for players without one.
@@ -170,6 +116,9 @@ class PageDialog final : public rex::ui::ImGuiDialog {
 
  protected:
   void OnDraw(ImGuiIO&) override {
+    if (NameBoxOpen()) {
+      model_.Close();  // the input is the name box's; a closed page changes nothing
+    }
     // A Graphics preset pick changes several settings, each with its own mark.
     for (const Change& change : model_.Update(ReadPad(), NowMs())) {
       const Setting* setting = model_.Find(change.name);
@@ -203,21 +152,21 @@ class PageDialog final : public rex::ui::ImGuiDialog {
                                   kPanelBottom, kPanelBottom);
     draw->AddRect(f.At(90, 30), f.At(780, 714), IM_COL32(60, 110, 200, 160), 0, 0, 1.5f * f.scale);
     if (!g.config_error.empty()) {
-      Text(draw, g.body, 16, f, 118, 50, IM_COL32(255, 120, 60, 255),
+      Text(draw, style::body, 16, f, 118, 50, IM_COL32(255, 120, 60, 255),
            "wweallstars.toml has an error and is ignored (details in the log).");
     }
-    Text(draw, g.heading, 46, f, 118, 88, kWhite, "PC SETTINGS");
-    Rule(draw, f, 140);
+    Text(draw, style::heading, 46, f, 118, 88, kWhite, "PC SETTINGS");
+    Rule(draw, f, 110, 760, 140);
 
     float x = 130;
-    Text(draw, g.heading, 24, f, x, 150, kGrey, "LB");
+    Text(draw, style::heading, 24, f, x, 150, kGrey, "LB");
     x += 44;
     for (size_t t = 0; t < model_.tabs().size(); ++t) {
       const std::string& name = model_.tabs()[t];
-      Text(draw, g.heading, 24, f, x, 150, t == model_.tab() ? kGold : kGrey, name);
-      x += TextWidth(g.heading, 24, f, name) + 26;
+      Text(draw, style::heading, 24, f, x, 150, t == model_.tab() ? kGold : kGrey, name);
+      x += TextWidth(style::heading, 24, f, name) + 26;
     }
-    Text(draw, g.heading, 24, f, x, 150, kGrey, "RB");
+    Text(draw, style::heading, 24, f, x, 150, kGrey, "RB");
 
     const std::vector<Setting>& settings = model_.settings();
     // Rows fill y 188..564 above the rule: 56 apart, closer on a tab with more
@@ -238,23 +187,23 @@ class PageDialog final : public rex::ui::ImGuiDialog {
         draw->AddRectFilled(a, b, kBarIdle);
       }
       const ImU32 color = selected ? kGold : kGrey;
-      Text(draw, g.heading, label_size, f, 140, y + inset, color, settings[i].label);
+      Text(draw, style::heading, label_size, f, 140, y + inset, color, settings[i].label);
       std::string value = model_.ValueLabel(i) + (model_.needs_restart(i) ? " *" : "");
       // A text value (the game server's URL) shrinks to fit the bar, then is cut short.
       constexpr float kRoom = 205;  // the bar between the value's arrows, 495..705
       float size = value_max;
-      float width = TextWidth(g.heading, size, f, value);
+      float width = TextWidth(style::heading, size, f, value);
       if (settings[i].is_text() && width > kRoom) {
         size = std::max(20.0f, size * kRoom / width);
         const std::string full = value;
-        for (size_t keep = full.size(); (width = TextWidth(g.heading, size, f, value)) > kRoom && keep > 1;) {
+        for (size_t keep = full.size(); (width = TextWidth(style::heading, size, f, value)) > kRoom && keep > 1;) {
           value = full.substr(0, --keep) + "...";
         }
       }
       const ImU32 value_color = settings[i].pinned ? IM_COL32(255, 150, 60, 255)  // launch options
                                 : selected            ? kWhite
                                                       : kGrey;
-      Text(draw, g.heading, size, f, 600 - width / 2, y + inset + 1 + (value_max - size) / 2, value_color,
+      Text(draw, style::heading, size, f, 600 - width / 2, y + inset + 1 + (value_max - size) / 2, value_color,
            value);
       // Read-only rows (text, changed in the launcher) have nothing to step through.
       if (selected && !settings[i].is_text()) {
@@ -264,17 +213,17 @@ class PageDialog final : public rex::ui::ImGuiDialog {
       y += step;
     }
 
-    Rule(draw, f, 568);
+    Rule(draw, f, 110, 760, 568);
     const size_t row = model_.row();
-    Text(draw, g.body, 21, f, 118, 578, kWhite, settings[row].help, 620);
+    Text(draw, style::body, 21, f, 118, 578, kWhite, settings[row].help, 620);
     // A long help line (the Graphics preset's) pushes the note down.
-    ImFont* body = g.body ? g.body : ImGui::GetFont();
+    ImFont* body = style::body ? style::body : ImGui::GetFont();
     const float help_bottom =
         578 + body->CalcTextSizeA(21 * f.scale, FLT_MAX, 620 * f.scale_x, settings[row].help.c_str())
                       .y / f.scale;
     const float note_y = std::max(640.0f, help_bottom + 6);
     if (const std::string note = model_.ApplyNote(row); !note.empty()) {
-      Text(draw, g.body, 21, f, 118, note_y, model_.needs_restart(row) ? kGold : kGrey, note);
+      Text(draw, style::body, 21, f, 118, note_y, model_.needs_restart(row) ? kGold : kGrey, note);
     }
   }
 
@@ -289,7 +238,7 @@ namespace {
 
 // UI thread. The dialog deletes itself once input is released.
 void OpenPage() {
-  if (!g.dialog && g.drawer) {
+  if (!g.dialog && g.drawer && !NameBoxOpen()) {
     g.dialog = new PageDialog(g.drawer);
   }
 }
@@ -306,6 +255,9 @@ void Toggle() {
 // open, and opens it when both sticks are clicked. The poll that sees the
 // combo already returns an idle pad, so the clicks never reach the game.
 bool HoldGuestInput() {
+  if (NameBoxOpen()) {
+    return true;
+  }
   if (!g.hold && !g.open_requested) {
     rex::input::X_INPUT_STATE state = {};
     if (g.input->HeldState(0, &state)) {
@@ -394,14 +346,6 @@ void ApplySuggestedPresetOnFirstStart(const std::string& suggested) {
   }
 }
 
-void AddFonts(ImFontAtlas* atlas) {
-  // Sizes cover a 1440p window without upscaling the glyphs much.
-  const char* heading = "C:/Windows/Fonts/impact.ttf";
-  const char* body = "C:/Windows/Fonts/segoeuib.ttf";
-  if (std::filesystem::exists(heading)) g.heading = atlas->AddFontFromFileTTF(heading, 64.0f);
-  if (std::filesystem::exists(body)) g.body = atlas->AddFontFromFileTTF(body, 40.0f);
-}
-
 void Configure(rex::ui::ImGuiDrawer* drawer, rex::input::InputSystem* input,
                const std::filesystem::path& user_data_root,
                std::function<void(std::function<void()>)> run_on_ui,
@@ -418,6 +362,7 @@ void Configure(rex::ui::ImGuiDrawer* drawer, rex::input::InputSystem* input,
   g.sources = std::move(sources);
   if (input) {
     input->SetGuestInputHold(HoldGuestInput);
+    InstallNameBox(input);
   }
   rex::ui::RegisterBind("bind_pc_settings", "F4", "Open the PC SETTINGS page", Toggle);
 }

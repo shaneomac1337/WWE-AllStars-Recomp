@@ -108,6 +108,9 @@ macro(rexglue_setup_target target_name)
     rexglue_configure_target(${target_name} ${ARGN})
 endmacro()
 
+# A cross build (cmake/windows-cross.cmake) passes a codegen tool that runs on this PC; the one it
+# builds does not.
+set(REXGLUE_HOST_TOOL "" CACHE FILEPATH "Codegen tool to run instead of the one this build makes")
 # Codegen runs as part of the build, re-running only when an input in codegen.d
 # changes. Build it alone with 'cmake --build . --target wweallstars_codegen'.
 # Listing the sources as outputs orders any target that compiles them after
@@ -117,7 +120,7 @@ endmacro()
 add_custom_command(
     OUTPUT "${CMAKE_CURRENT_SOURCE_DIR}/generated/default/codegen.build.stamp"
            ${REXGLUE_ENTRYPOINT_GENERATED_SOURCES}
-    COMMAND $<TARGET_FILE:rex::rexglue> codegen ${CMAKE_CURRENT_SOURCE_DIR}/wweallstars_manifest.toml
+    COMMAND $<IF:$<BOOL:${REXGLUE_HOST_TOOL}>,${REXGLUE_HOST_TOOL},$<TARGET_FILE:rex::rexglue>> codegen ${CMAKE_CURRENT_SOURCE_DIR}/wweallstars_manifest.toml
     DEPFILE "${CMAKE_CURRENT_SOURCE_DIR}/generated/default/codegen.d"
     WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
     COMMENT "Generating recompiled code for wweallstars"

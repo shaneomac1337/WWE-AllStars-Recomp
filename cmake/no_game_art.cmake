@@ -1,4 +1,4 @@
-# Fails when game art could be embedded in the exe. generated/rexglue.cmake
+# Fails when game art could be embedded in the exe. cmake/rexglue.cmake
 # embeds metadata/icons whenever that folder exists, and `rexglue init
 # achievements` writes the disc's title image there. Released binaries must
 # carry no game data (CLAUDE.md), so the folder must never exist.

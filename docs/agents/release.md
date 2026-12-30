@@ -12,6 +12,7 @@ so it is built after the release commit.
 4. **Build**: `pwsh ./scripts/build.ps1 -Action Build -Jobs 20`, then `-Action Launcher`
    (the launcher carries the version and the settings schema). If the settings changed,
    first run `pwsh ./scripts/export-settings-schema.ps1` and commit its result.
+   Then run `python scripts/recomplauncher_json.py`: `recomplauncher.json` lists the same settings.
 5. **Package**: `pwsh ./scripts/package.ps1 -SkipBuild`. It prints the zip path, the
    SHA-256 and "Release check passed". The zip is
    `out/release/WWEAllStarsRecomp-X.Y.Z-<commit>-win-x64.zip`, with its `.sha256` beside it.

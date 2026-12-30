@@ -43,6 +43,12 @@ internal sealed class TestPackage
     /// <summary>Further name-table entries, after the name it was made under.</summary>
     public string[] ExtraNames { get; init; } = [];
 
+    /// <summary>
+    /// A 128x128 <c>Texture2D</c> export: the pixel format it states, and the bytes it stores per
+    /// 4x4 block (8 for DXT1, 16 for DXT5). Null for none.
+    /// </summary>
+    public (string Name, byte Format, int BytesPerBlock)? Texture { get; init; }
+
     /// <summary>A Xenos shader container: the 36-byte header, then the microcode.</summary>
     public static byte[] Container(bool vertex, params byte[] microcode)
     {
@@ -113,7 +119,11 @@ internal sealed class TestPackage
 
     private string? _madeAs;
 
-    private string[] Names => _madeAs is null ? [.. BaseNames, .. ExtraNames] : [.. BaseNames, "Package", _madeAs, .. ExtraNames];
+    private string[] Names =>
+    [
+        .. BaseNames, .. _madeAs is null ? [] : (string[])["Package", _madeAs], .. ExtraNames,
+        .. Texture is { } texture ? (string[])["Format", "SRGB", "ByteProperty", "BoolProperty", texture.Name] : [],
+    ];
 
     private int NameIndex(string name)
     {
@@ -149,12 +159,16 @@ internal sealed class TestPackage
         file.FName(NameIndex("Core")).FName(NameIndex("Class")).U32(0).FName(NameIndex("ShaderCache"));
         // Import 2: Core.Class Package, the class of the package it was made as.
         if (_madeAs is not null) file.FName(NameIndex("Core")).FName(NameIndex("Class")).U32(0).FName(NameIndex("Package"));
+        // The last import: Core.Class Texture2D, the class of the texture.
+        if (Texture is not null) file.FName(NameIndex("Core")).FName(NameIndex("Class")).U32(0).FName(NameIndex("Texture2D"));
+        var importCount = 1 + (_madeAs is null ? 0 : 1) + (Texture is null ? 0 : 1);
 
         var exportOffset = file.Position;
-        var exportCount = _madeAs is null ? 2 : 3;
+        var exportCount = (_madeAs is null ? 2 : 3) + (Texture is null ? 0 : 1);
         // Export table: a texture with a component map and net objects (a longer entry), the
         // cache, then the top-level package it was made as.
-        var tableSize = (40 + 4 + 12 + 4 + 4 + 8 + 16) + (40 + 4 + 4 + 4 + 16) + (_madeAs is null ? 0 : 40 + 4 + 4 + 4 + 16);
+        var tableSize = (40 + 4 + 12 + 4 + 4 + 8 + 16) + (40 + 4 + 4 + 4 + 16) + (_madeAs is null ? 0 : 40 + 4 + 4 + 4 + 16)
+            + (Texture is null ? 0 : 40 + 4 + 4 + 4 + 16);
         dataStart = exportOffset + tableSize;
         var textureData = new byte[] { 1, 2, 3, 4, 5, 6, 7, 8 };
         var cacheData = CacheExport(dataStart + textureData.Length);
@@ -170,13 +184,18 @@ internal sealed class TestPackage
         if (_madeAs is not null)
             file.U32(unchecked((uint)-2)).U32(0).U32(0).FName(NameIndex(_madeAs)).U32(0).U64(0)
                 .U32(0).U32(0).U32(0).U32(1).U32(0).Zeros(16);
+        var pictureAt = dataStart + textureData.Length + cacheData.Length;
+        var picture = Texture is { } stated ? PictureExport(pictureAt, stated.Format, stated.BytesPerBlock) : [];
+        if (Texture is { } texture)
+            file.U32(unchecked((uint)-importCount)).U32(0).U32(0).FName(NameIndex(texture.Name)).U32(0).U64(0)
+                .U32((uint)picture.Length).U32((uint)pictureAt).U32(0).U32(1).U32(0).Zeros(16);
         if (file.Position != dataStart) throw new InvalidOperationException("export table size");
-        file.Bytes(textureData).Bytes(cacheData);
+        file.Bytes(textureData).Bytes(cacheData).Bytes(picture);
 
         var bytes = file.ToArray();
         BinaryPrimitives.WriteUInt32BigEndian(bytes.AsSpan(8), (uint)bodyStart);
         var c = counts;
-        foreach (var value in new[] { 0, Names.Length, nameOffset, exportCount, exportOffset, _madeAs is null ? 1 : 2, importOffset })
+        foreach (var value in new[] { 0, Names.Length, nameOffset, exportCount, exportOffset, importCount, importOffset })
         {
             BinaryPrimitives.WriteInt32BigEndian(bytes.AsSpan(c), value);
             c += 4;
@@ -190,6 +209,20 @@ internal sealed class TestPackage
             BinaryPrimitives.WriteInt32BigEndian(bytes.AsSpan(chunkTable + i * 16 + 4), end - starts[i]);
         }
         return bytes;
+    }
+
+    /// <summary>A Texture2D export's data: its properties, no source art, one 128x128 level.</summary>
+    private byte[] PictureExport(int start, byte format, int bytesPerBlock)
+    {
+        var data = new byte[128 * 128 / 16 * bytesPerBlock];
+        var picture = new Writer();
+        picture.FName(NameIndex("SRGB")).FName(NameIndex("BoolProperty")).U32(0).U32(0).U32(1)
+            .FName(NameIndex("Format")).FName(NameIndex("ByteProperty")).U32(1).U32(0).Bytes([format])
+            .FName(NameIndex("None"));
+        picture.U32(0).U32(0).U32(0).U32((uint)(start + picture.Position + 4)); // source art
+        picture.U32(1).U32(0).U32((uint)data.Length).U32((uint)data.Length).U32((uint)(start + picture.Position + 4))
+            .Bytes(data).U32(128).U32(128);
+        return picture.ToArray();
     }
 
     /// <summary>The SeekFreeShaderCache export's data; <paramref name="start"/> is its package offset.</summary>

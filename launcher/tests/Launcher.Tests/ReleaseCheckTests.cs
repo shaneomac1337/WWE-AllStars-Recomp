@@ -17,7 +17,7 @@ public sealed class ReleaseCheckTests : IDisposable
         foreach (var path in new[]
                  {
                      "WWEAllStarsLauncher.exe", "libSkiaSharp.dll", "libHarfBuzzSharp.dll", "av_libglesv2.dll",
-                     "README.txt", "licenses/WWEAllStarsRecomp-LICENSE.txt", "licenses/rexglue-LICENSE.txt",
+                     "README.txt", "recomplauncher.json", "licenses/WWEAllStarsRecomp-LICENSE.txt", "licenses/rexglue-LICENSE.txt",
                      "game/wweallstars.exe", "game/rexruntimerd.dll", "game/rexgpu-xenosrd.dll",
                      "game/vcruntime140.dll", "xenosrecomp/dxcompiler.dll",
                      "xenosrecomp/shader_common.h",
@@ -130,6 +130,7 @@ public sealed class ReleaseCheckTests : IDisposable
     [InlineData("WWEAllStarsLauncher.exe")]
     [InlineData("av_libglesv2.dll")] // Avalonia's native renderers sit beside the AOT exe (ADR-0018)
     [InlineData("README.txt")]
+    [InlineData("recomplauncher.json")]
     [InlineData("licenses/WWEAllStarsRecomp-LICENSE.txt")]
     [InlineData("game/wweallstars.exe")]
     [InlineData("xenosrecomp/dxcompiler.dll")] // the game's shader converter loads it

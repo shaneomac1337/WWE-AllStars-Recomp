@@ -32,6 +32,10 @@ python scripts/tu_addrmap.py <paths>          # map base v5 addresses to TU2 (re
 python scripts/inspect_disc.py <iso> --extract-all assets
 ```
 
+On Linux the same commands cross-compile the Windows exe (`cmake/windows-cross.cmake`), and
+Proton runs it and the tests (README, "Build on Linux"). Codegen, Image, Configure and Build
+all touch the SDK tree or build folder: never run two of them at once.
+
 ## Layout
 
 - `.tools/`: llvm, the rexglue prebuilt package, xenosrecomp and fidelityfx are

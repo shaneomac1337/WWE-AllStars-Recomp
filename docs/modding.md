@@ -66,8 +66,22 @@ the later one wins, and the load report says so. Key edits to the same ini don't
 they are applied one after another, in load order.
 
 The order and the on/off settings are kept in `mods/load-order.txt`, one mod per line
-(`on | folder` or `off | folder`, `| new` on a mod not looked at yet). You can edit it by
-hand.
+(`on | folder` or `off | folder`, `| new` on a mod not looked at yet, `| add attires` on one
+whose attires are added). You can edit it by hand.
+
+## Added attires
+
+A mod that replaces a wrestler's attire (`CHR_<id>_A`, `_B` or `_C`, and its entrance package
+`CHR_<id>_A_C`...) can add it instead, so the original stays. Tick **Add it as an extra attire**
+on the Mods page; press **X** on the select screen to change attire. The mod needs no change.
+
+- Each mod adds its own attire, so several mods for the same attire don't clash.
+- A wrestler can get 8 more made from his A attire, 8 from B and 7 from C.
+- Extra attires are offline only: with online play on, that mod is left out. Untick the box to
+  use it online, where it replaces the original.
+- If the mod ships only the ring or only the entrance package, the game's own is used for the
+  other.
+- An added attire uses the entrance of the attire it was made from, and needs no unlocking.
 
 ## Online play
 
@@ -80,6 +94,7 @@ nothing that can change a match. It counts as **gameplay**, whatever it says, wh
 
 - has any file in `config/`;
 - has a `content/` part (new wrestlers are offline only);
+- adds its attires (see "Added attires");
 - replaces a package on the gameplay list: `Core`, `Engine`, `Game`, `Game_*`,
   `GameCharacterData*`, `GameOnline`, `AI*`, `Scripts_*`, `Aimed_*`,
   `OnlineSubsystemLive`, `CombinedGlobalCharacters`, `CombinedStartup_*`, `CHR_Physics`,
@@ -131,6 +146,12 @@ A package is refused when it:
   refused, with the reason why (names of different lengths, a package compressed as a whole,
   or another name in the package that still names the old slot). Rebuild those under the
   right name instead.
+
+A texture has to say the format its picture is saved in. DXT5 data in a texture labelled DXT1
+loads, but shows as thin vertical stripes. When the size of the data proves the label wrong, the
+launcher corrects it: the Mods tab names the texture, Play writes the corrected copy, and your
+file stays as it is. It can't tell for a texture under 128 pixels wide or high, or for DXT3
+saved as DXT5, which are the same size.
 
 You never edit a table of contents: the launcher writes the sizes the game needs, including
 the uncompressed size of a compressed package. When your mod brings shaders the launcher

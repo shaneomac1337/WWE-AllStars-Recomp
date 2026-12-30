@@ -1,6 +1,7 @@
 # Build the portable release zip in one command (spec, "Packaging"; ADR-0014, ADR-0018):
 # builds the game (RelWithDebInfo, Vulkan) and the launcher, stages
-#   WWEAllStarsLauncher.exe + its native DLLs, game/, xenosrecomp/, README.txt, licenses/
+#   WWEAllStarsLauncher.exe + its native DLLs, game/, xenosrecomp/, README.txt,
+#   recomplauncher.json, licenses/
 # under out/release/<name>/, fails if any game-derived file is staged (Launcher.ReleaseCheck),
 # then writes out/release/<name>.zip and <name>.zip.sha256. Symbols stay local in
 # out/release/<name>-symbols/. v1 is unsigned. No game data enters the zip: players set up
@@ -60,9 +61,11 @@ Copy-Item -LiteralPath $converterCompiler -Destination "$stage/xenosrecomp"
 Copy-Item -LiteralPath "$projectRoot/.tools/xenosrecomp/XenosRecomp/shader_common.h" -Destination "$stage/xenosrecomp"
 
 # App-local Visual C++ runtime for the game and dxcompiler.dll, so players need no installer.
-$redist = Get-ChildItem "$VisualStudioRoot/VC/Redist/MSVC" -Directory |
-    Where-Object { $_.Name -match '^\d+\.\d+\.\d+$' } | Sort-Object { [version]$_.Name } -Descending |
-    ForEach-Object { Get-ChildItem "$($_.FullName)/x64" -Directory -Filter 'Microsoft.VC*.CRT' } | Select-Object -First 1
+$redist = if ($IsLinux) { Get-Item "$projectRoot/.tools/windows-sdk/runtime" } else {
+    Get-ChildItem "$VisualStudioRoot/VC/Redist/MSVC" -Directory |
+        Where-Object { $_.Name -match '^\d+\.\d+\.\d+$' } | Sort-Object { [version]$_.Name } -Descending |
+        ForEach-Object { Get-ChildItem "$($_.FullName)/x64" -Directory -Filter 'Microsoft.VC*.CRT' } | Select-Object -First 1
+}
 if (!$redist) { throw 'Visual C++ redistributable files not found under the Build Tools installation.' }
 foreach ($folder in "$stage/game", "$stage/xenosrecomp") {
     foreach ($file in @('msvcp140.dll', 'msvcp140_1.dll', 'msvcp140_2.dll', 'msvcp140_atomic_wait.dll', 'vcruntime140.dll', 'vcruntime140_1.dll')) {
@@ -71,11 +74,17 @@ foreach ($folder in "$stage/game", "$stage/xenosrecomp") {
 }
 
 Copy-Item -LiteralPath "$projectRoot/launcher/release/README.txt" -Destination "$stage/README.txt"
+# RecompLauncher reads it from the top of the zip.
+Copy-Item -LiteralPath "$projectRoot/recomplauncher.json" -Destination $stage
 $licenses = "$stage/licenses"
 Copy-Item -LiteralPath "$projectRoot/LICENSE" -Destination "$licenses/WWEAllStarsRecomp-LICENSE.txt"
 Copy-Item -LiteralPath "$projectRoot/launcher/release/RELEASE-NOTICES.txt" -Destination $licenses
 Copy-Item -LiteralPath "$projectRoot/launcher/THIRD-PARTY-NOTICES.txt" -Destination "$licenses/launcher-THIRD-PARTY-NOTICES.txt"
 Copy-Item -LiteralPath "$projectRoot/third_party/rexglue-LICENSE.txt" -Destination $licenses
+$achievements = "$projectRoot/third_party/recomp-achievements"
+Copy-Item -LiteralPath "$achievements/LICENSE" -Destination "$licenses/RecompAchievements-LICENSE.txt"
+Copy-Item -LiteralPath "$achievements/rcheevos/LICENSE" -Destination "$licenses/RecompAchievements-rcheevos-LICENSE.txt"
+Copy-Item -LiteralPath "$achievements/cjson/LICENSE" -Destination "$licenses/RecompAchievements-cJSON-LICENSE.txt"
 $fidelityfx = "$projectRoot/.tools/fidelityfx-sdk"
 # build.ps1 compiles the CAS and FSR 1 filters in whenever these headers exist.
 if (Test-Path "$fidelityfx/sdk/include") { Copy-Item -LiteralPath "$fidelityfx/LICENSE.txt" -Destination "$licenses/FidelityFX-SDK-LICENSE.txt" }

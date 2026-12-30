@@ -22,9 +22,12 @@ public sealed class UpdateChecker(HttpClient http, string repository, Version cu
     /// <summary>How long the check waits for GitHub before giving up silently.</summary>
     public static readonly TimeSpan DefaultTimeout = TimeSpan.FromSeconds(5);
 
-    /// <summary>The checker the launcher uses: this project's releases, the default timeout.</summary>
-    public static UpdateChecker ForProject(HttpClient http, Version current) =>
-        new(http, ProjectRepository, current, DefaultTimeout);
+    /// <summary>
+    /// The checker the launcher uses: this project's releases, the default timeout. None when
+    /// another launcher keeps this one up to date (<paramref name="managed"/>).
+    /// </summary>
+    public static UpdateChecker ForProject(HttpClient http, Version current, bool managed = false) =>
+        new(http, managed ? "" : ProjectRepository, current, DefaultTimeout);
 
     /// <summary>False while no repository is set: the check sends nothing and the setting is hidden.</summary>
     public bool IsAvailable => repository.Length > 0;

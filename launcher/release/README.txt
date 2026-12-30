@@ -114,6 +114,10 @@ time you choose Play, and your game files are never changed. When two mods
 replace the same file, the one lower in the list wins. With online play on,
 only mods that change looks load. Remove moves a mod to the Recycle Bin.
 
+A mod that replaces an attire can be added next to the originals instead:
+turn on "Add it as an extra attire" under the mod, then press X on the
+select screen to change attire. Added attires work offline only.
+
 To make a mod, read the modding guide and the example mod on the project's
 GitHub page:
 https://github.com/shaneomac1337/WWE-AllStars-Recomp/blob/main/docs/modding.md

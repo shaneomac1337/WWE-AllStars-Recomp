@@ -35,6 +35,9 @@ public sealed record ModPackage(string Name, string Path, long Size, long Uncomp
     /// renamed (package-rename spec). Null for a package under its own name.
     /// </summary>
     public string? MadeAs { get; init; }
+
+    /// <summary>Whether Play writes a copy with its textures' format labels corrected (<see cref="PackageTextures"/>).</summary>
+    public bool FixTextures { get; init; }
 }
 
 /// <summary>
@@ -71,11 +74,23 @@ public sealed record ModInfo(
     /// </summary>
     public IReadOnlyList<ModPackage> DlcPackages { get; init; } = [];
 
-    /// <summary>The mod's packages that go into the update folder: all but <see cref="DlcPackages"/>.</summary>
-    public IEnumerable<ModPackage> OverlayPackages => Packages.Except(DlcPackages);
+    /// <summary>The wrestlers' own attires the mod's packages replace, each once.</summary>
+    public IReadOnlyList<ModAttire> Attires { get; init; } = [];
 
-    /// <summary>A content mod, or a mod with <see cref="DlcPackages"/>: Play builds the combined content for it.</summary>
-    public bool UsesCombinedContent => IsContentMod || DlcPackages.Count > 0;
+    /// <summary>Whether <see cref="Attires"/> are added to the wrestlers instead (<see cref="ModLibrary.SetAddsAttires"/>), offline only.</summary>
+    public bool AddsAttires { get; init; }
+
+    /// <summary>The packages of the attires the mod adds; none for a mod whose attires replace the originals.</summary>
+    public IEnumerable<ModPackage> AttirePackages => AddsAttires ? Packages.Where(package => ModLibrary.AttireOf(package.Name) is not null) : [];
+
+    /// <summary>The mod's packages that go into the update folder: all but <see cref="DlcPackages"/> and <see cref="AttirePackages"/>.</summary>
+    public IEnumerable<ModPackage> OverlayPackages => Packages.Except(DlcPackages).Except(AttirePackages);
+
+    /// <summary>A mod with files for the combined content: a content mod, or one with <see cref="DlcPackages"/>.</summary>
+    public bool ShipsContent => IsContentMod || DlcPackages.Count > 0;
+
+    /// <summary>A mod Play builds the combined content for: one that ships content or adds attires.</summary>
+    public bool UsesCombinedContent => ShipsContent || AddsAttires;
 
     /// <summary>Cosmetic or gameplay, after the gameplay list (<see cref="ModOnlineRule"/>).</summary>
     public ModKind Kind { get; init; } = ModKind.Gameplay;
@@ -168,8 +183,10 @@ public sealed partial class ModLibrary(PortableLayout layout, KnownGameFiles kno
         var content = ReadContent(contentFolder, known, problems, notes);
         CheckCodeNames(content, problems);
         var addsContent = Directory.Exists(contentFolder) && Directory.EnumerateFiles(contentFolder, "*", SearchOption.AllDirectories).Any();
-        var dlcPackages = packages.Where(package => packPackages.Contains(package.Name)).ToList();
-        var (kind, forcedReason) = ModOnlineRule.Classify(manifest, packages, EditsConfig(folder), addsContent, dlcPackages);
+        var attires = packages.Select(package => AttireOf(package.Name)).OfType<ModAttire>().Distinct().ToList();
+        var addsAttires = entry.AddsAttires && attires.Count > 0;
+        var dlcPackages = packages.Where(package => packPackages.Contains(package.Name) && !(addsAttires && AttireOf(package.Name) is not null)).ToList();
+        var (kind, forcedReason) = ModOnlineRule.Classify(manifest, packages, EditsConfig(folder), addsContent, dlcPackages, addsAttires);
         return new ModInfo(entry.Id, folder, manifest, entry.Enabled && problems.Count == 0, entry.IsNew, problems, packages)
         {
             Kind = kind,
@@ -178,6 +195,8 @@ public sealed partial class ModLibrary(PortableLayout layout, KnownGameFiles kno
             Config = config,
             Content = content,
             DlcPackages = dlcPackages,
+            Attires = attires,
+            AddsAttires = addsAttires,
         };
     }
 
@@ -223,12 +242,14 @@ public sealed partial class ModLibrary(PortableLayout layout, KnownGameFiles kno
             long? uncompressed;
             long size;
             RenamedPackage? renamed;
+            IReadOnlyList<MislabelledTexture> mislabelled;
             try
             {
                 using var stream = File.OpenRead(path);
                 size = stream.Length;
                 uncompressed = Ue3Package.TocUncompressedSize(stream);
                 renamed = PackageOrigin.Check(stream, name, known.IsPackage);
+                mislabelled = PackageTextures.CheckFile(path);
             }
             catch (InvalidDataException)
             {
@@ -251,7 +272,8 @@ public sealed partial class ModLibrary(PortableLayout layout, KnownGameFiles kno
                 continue;
             }
             if (renamed is not null) notes.Add(PackageOrigin.Note(name, renamed));
-            packages.Add(new ModPackage(name, path, size, uncompressed.Value) { MadeAs = renamed?.MadeAs });
+            if (mislabelled.Count > 0) notes.Add(PackageTextures.Note(name, mislabelled));
+            packages.Add(new ModPackage(name, path, size, uncompressed.Value) { MadeAs = renamed?.MadeAs, FixTextures = mislabelled.Count > 0 });
         }
         return packages;
     }
@@ -278,18 +300,22 @@ public sealed partial class ModLibrary(PortableLayout layout, KnownGameFiles kno
 }
 
 /// <summary>One line of the load-order file.</summary>
-internal sealed record LoadOrderEntry(string Id, bool Enabled, bool IsNew);
+internal sealed record LoadOrderEntry(string Id, bool Enabled, bool IsNew, bool AddsAttires = false);
 
 /// <summary>
 /// The load-order file (spec, "Load-order file"): one mod per line, first loads first and the
 /// later one wins, as <c>on | folder</c> or <c>off | folder</c>, with <c>| new</c> on a mod the
-/// player hasn't looked at yet. <c>#</c> starts a comment. Readable and editable by hand.
+/// player hasn't looked at yet, and <c>| add attires</c> on one whose attires are added. <c>#</c> starts a comment. Readable and editable by hand.
 /// </summary>
 internal static class LoadOrder
 {
     private const string Header =
         "# WWE All Stars mods, in load order: a later mod wins when two replace the same file.\r\n" +
-        "# One line per mod folder: \"on | folder\" or \"off | folder\"; \"| new\" marks a mod not looked at yet.\r\n";
+        "# One line per mod folder: \"on | folder\" or \"off | folder\"; \"| new\" marks a mod not looked at yet.\r\n" +
+        "# \"| add attires\" adds the mod's attires to the wrestlers instead of replacing theirs.\r\n";
+
+    private const string NewMark = "new";
+    private const string AddAttiresMark = "add attires";
 
     public static List<LoadOrderEntry> Read(string path)
     {
@@ -302,9 +328,9 @@ internal static class LoadOrder
             var parts = line.Split('|', StringSplitOptions.TrimEntries);
             if (parts.Length < 2 || parts[1].Length == 0) continue;
             var enabled = parts[0].Equals("on", StringComparison.OrdinalIgnoreCase);
-            var isNew = parts.Skip(2).Any(part => part.Equals("new", StringComparison.OrdinalIgnoreCase));
+            bool Marked(string mark) => parts.Skip(2).Any(part => part.Equals(mark, StringComparison.OrdinalIgnoreCase));
             if (!entries.Any(entry => string.Equals(entry.Id, parts[1], StringComparison.OrdinalIgnoreCase)))
-                entries.Add(new LoadOrderEntry(parts[1], enabled, isNew));
+                entries.Add(new LoadOrderEntry(parts[1], enabled, Marked(NewMark), Marked(AddAttiresMark)));
         }
         return entries;
     }
@@ -314,7 +340,7 @@ internal static class LoadOrder
         var text = new StringBuilder(Header);
         foreach (var entry in entries)
             text.Append(entry.Enabled ? "on" : "off").Append(" | ").Append(entry.Id)
-                .Append(entry.IsNew ? " | new" : "").Append("\r\n");
+                .Append(entry.IsNew ? $" | {NewMark}" : "").Append(entry.AddsAttires ? $" | {AddAttiresMark}" : "").Append("\r\n");
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         var temporary = path + ".tmp";
         File.WriteAllText(temporary, text.ToString());

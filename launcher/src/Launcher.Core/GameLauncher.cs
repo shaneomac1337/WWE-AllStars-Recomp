@@ -115,7 +115,8 @@ public sealed class GameLauncher(PortableLayout layout, IProcessStarter starter,
     /// The mod library's prepare-for-Play result: the game starts on its update folder, and its
     /// load report goes in the session folder. Null starts on TU2's folder.
     /// </param>
-    public GameSession Play(PreparedMods? mods = null)
+    /// <param name="fullscreen">As <see cref="LaunchArguments.Build"/>.</param>
+    public GameSession Play(PreparedMods? mods = null, bool fullscreen = false)
     {
         IRunningGame game;
         string logPath;
@@ -131,7 +132,7 @@ public sealed class GameLauncher(PortableLayout layout, IProcessStarter starter,
             {
                 if (mods is not null) File.WriteAllLines(Path.Combine(sessionFolder, ModReportFileName), mods.Report.Lines());
                 game = starter.Start(new ProcessStart(layout.GameExecutable, layout.GameDirectory,
-                    LaunchArguments.Build(layout, logPath, mods?.UpdateDataRoot)));
+                    LaunchArguments.Build(layout, logPath, mods?.UpdateDataRoot, fullscreen)));
             }
             catch (Exception error) when (error is not LauncherException)
             {

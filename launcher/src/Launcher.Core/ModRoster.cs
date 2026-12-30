@@ -17,7 +17,10 @@ public sealed partial class ModLibrary
     /// <summary>The language file a wrestler's shown name is in: <c>[CharacterNames] &lt;CodeName&gt;_Name</c> (research, "Ticket 18").</summary>
     private const string CharacterNames = "CharacterNames";
 
-    private string DiscRosterPath => Path.Combine(layout.GameDataDirectory, "Game", "CookedXenon", RosterPackageName);
+    /// <summary>The disc's packages.</summary>
+    private string CookedDirectory => Path.Combine(layout.GameDataDirectory, "Game", "CookedXenon");
+
+    private string DiscRosterPath => Path.Combine(CookedDirectory, RosterPackageName);
 
     /// <summary>The base roster's names, kept while the package is unchanged (path, size, write time).</summary>
     private (string Key, IReadOnlyList<RosterName>? Names)? _baseRosterNames;
@@ -102,19 +105,20 @@ public sealed partial class ModLibrary
     /// (load order, as <see cref="RosterSlots"/> picks them) written into the roster the content would
     /// carry otherwise, the highest official pack's or a mod's whole one, else the disc's. Each slot
     /// gets its <c>CharacterData_&lt;id&gt;=1</c> line and its shown name (<see cref="AddNames"/>).
+    /// The <paramref name="attires"/> are added to their wrestlers' entries.
     /// The package is written only when the content is built.
     /// </summary>
     /// <exception cref="LauncherException">There is no roster to write into, or an entry doesn't fit it.</exception>
     private IReadOnlyList<RosterFill> AddRoster(Dictionary<string, CombinedFile> files,
-        List<(ModInfo Mod, int Number, ModContentFile File)> rosterFiles, Action<IEnumerable<string>> addCharacters)
+        List<(ModInfo Mod, int Number, ModContentFile File)> rosterFiles, List<RosterAttire> attires, Action<IEnumerable<string>> addCharacters)
     {
         var bySlot = RosterSlots(rosterFiles).Slots;
-        if (bySlot.Count == 0) return [];
+        if (bySlot.Count == 0 && attires.Count == 0) return [];
 
         var winner = files.GetValueOrDefault(RosterPackageName);
         var basePath = winner?.Source ?? DiscRosterPath;
         if (!File.Exists(basePath))
-            throw new LauncherException($"The content mods' roster entries need the game's {RosterPackageName}, which is not in {Path.GetDirectoryName(basePath)}.");
+            throw new LauncherException($"The mods' wrestlers and attires need the game's {RosterPackageName}, which is not in {Path.GetDirectoryName(basePath)}.");
         var entries = bySlot.Values.Select(slot => slot.Entry).ToList();
         files[RosterPackageName] = (winner ?? new CombinedFile(null, null, null, null)) with
         {
@@ -123,11 +127,11 @@ public sealed partial class ModLibrary
             {
                 try
                 {
-                    return RosterWriter.Write(File.ReadAllBytes(basePath), entries);
+                    return RosterWriter.Write(File.ReadAllBytes(basePath), entries, attires);
                 }
                 catch (InvalidDataException error)
                 {
-                    throw new LauncherException($"The content mods' roster entries could not be written into {basePath}: {error.Message}", error);
+                    throw new LauncherException($"The mods' wrestlers and attires could not be written into {basePath}: {error.Message}", error);
                 }
             },
         };

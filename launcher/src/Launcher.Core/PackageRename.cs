@@ -19,7 +19,24 @@ namespace WweAllStars.Launcher.Core;
 /// </remarks>
 public static class PackageRename
 {
-    /// <summary>Writes <paramref name="file"/>, made as <paramref name="madeAs"/>, to <paramref name="output"/> as the package <paramref name="fileName"/>.</summary>
+    /// <summary>
+    /// Writes <paramref name="file"/> to <paramref name="output"/> with its textures' wrong format labels
+    /// corrected (<see cref="PackageTextures"/>). A package compressed as a whole is written plain.
+    /// </summary>
+    /// <exception cref="InvalidDataException">The package is damaged.</exception>
+    public static void WriteCorrected(Stream file, Stream output)
+    {
+        var bytes = new byte[file.Length];
+        file.Position = 0;
+        file.ReadExactly(bytes);
+        if (bytes.Length >= 4 && BinaryPrimitives.ReadUInt32LittleEndian(bytes) == Ue3Chunks.Tag) bytes = Ue3Package.Unpacked(bytes);
+        Rewrite(bytes, PackageTextures.Correct, output);
+    }
+
+    /// <summary>
+    /// Writes <paramref name="file"/>, made as <paramref name="madeAs"/>, to <paramref name="output"/> as the
+    /// package <paramref name="fileName"/>, its textures' wrong format labels corrected.
+    /// </summary>
     /// <exception cref="ArgumentException">The names differ in length.</exception>
     /// <exception cref="InvalidDataException">The package is damaged, compressed as a whole, or has no one entry of its own name.</exception>
     public static void Write(Stream file, string madeAs, string fileName, Stream output)
@@ -29,6 +46,37 @@ public static class PackageRename
         var bytes = new byte[file.Length];
         file.Position = 0;
         file.ReadExactly(bytes);
+        Rewrite(bytes, data =>
+        {
+            RenameEntry(data, old, name);
+            PackageTextures.Correct(data);
+        }, output);
+    }
+
+    /// <summary>
+    /// Writes an attire package of the letter <paramref name="from"/> (<c>CHR_101_A</c>) as one of the letter
+    /// <paramref name="to"/> (<c>CHR_101_D</c>), its textures' wrong format labels corrected: every name of the
+    /// attire's two packages it holds, since the entrance package (<c>_C</c>) takes textures from the other.
+    /// </summary>
+    /// <exception cref="ArgumentException">The names differ in length.</exception>
+    /// <exception cref="InvalidDataException">The package is damaged.</exception>
+    public static void WriteAttire(Stream file, string from, string to, Stream output)
+    {
+        if (from.Length != to.Length) throw new ArgumentException("Names of different lengths can't be renamed.", nameof(to));
+        var bytes = new byte[file.Length];
+        file.Position = 0;
+        file.ReadExactly(bytes);
+        if (bytes.Length >= 4 && BinaryPrimitives.ReadUInt32LittleEndian(bytes) == Ue3Chunks.Tag) bytes = Ue3Package.Unpacked(bytes);
+        Rewrite(bytes, data =>
+        {
+            RenameAttire(data, from, to);
+            PackageTextures.Correct(data);
+        }, output);
+    }
+
+    /// <summary>Writes a package with <paramref name="edit"/> made to its expanded bytes, chunked as it was.</summary>
+    private static void Rewrite(byte[] bytes, Action<byte[]> edit, Stream output)
+    {
         try
         {
             if (bytes.Length < 4 || BinaryPrimitives.ReadUInt32BigEndian(bytes) != Ue3Chunks.Tag)
@@ -36,11 +84,11 @@ public static class PackageRename
             var chunks = Ue3Chunks.ReadTable(new PackageBytes(bytes));
             if (chunks.Count == 0)
             {
-                RenameEntry(bytes, old, name);
+                edit(bytes);
                 output.Write(bytes);
                 return;
             }
-            WriteChunked(bytes, chunks, old, name, output);
+            WriteChunked(bytes, chunks, edit, output);
         }
         catch (Exception error) when (error is ArgumentException or IndexOutOfRangeException or OverflowException)
         {
@@ -51,7 +99,7 @@ public static class PackageRename
     /// <summary>A chunk table entry and its chunk's header, which the re-packed chunk keeps but for the compressed sizes.</summary>
     private sealed record Chunk(Ue3Chunks.Entry Entry, Ue3Chunks.Header Header);
 
-    private static void WriteChunked(byte[] file, List<Ue3Chunks.Entry> entries, string old, string name, Stream output)
+    private static void WriteChunked(byte[] file, List<Ue3Chunks.Entry> entries, Action<byte[]> edit, Stream output)
     {
         if (entries.Any(entry => entry.Offset < 0 || entry.Size < 0 || entry.CompressedOffset < 0)) throw Damaged("a chunk has a negative offset");
         var headerEnd = entries.Min(entry => entry.CompressedOffset);
@@ -60,7 +108,7 @@ public static class PackageRename
         file.AsSpan(0, Math.Min(dataStart, file.Length)).CopyTo(data);
         var chunks = entries.Select(entry => Expand(file, entry, data)).ToList();
 
-        RenameEntry(data, old, name);
+        edit(data);
 
         // The kept header gets the rewritten bytes the game reads from it, then the new chunk table.
         var header = file[..headerEnd];
@@ -142,6 +190,28 @@ public static class PackageRename
         var length = BinaryPrimitives.ReadInt32BigEndian(data.AsSpan(found));
         var text = length >= 0 ? Encoding.Latin1.GetBytes(name) : Encoding.BigEndianUnicode.GetBytes(name);
         text.CopyTo(data, found + 4);
+    }
+
+    /// <summary>
+    /// Rewrites <paramref name="from"/> as <paramref name="to"/> where a name-table entry is it or starts
+    /// with it and an underscore (<c>CHR_101_A</c>, <c>CHR_101_A_C</c>), in place.
+    /// </summary>
+    private static void RenameAttire(byte[] data, string from, string to)
+    {
+        var reader = new PackageBytes(data);
+        var summary = Ue3Summary.Read(reader);
+        if (summary.NameCount is < 0 or > 1 << 22) throw Damaged("its name table has an impossible size");
+        var p = summary.NameOffset;
+        for (var i = 0; i < summary.NameCount; i++)
+        {
+            var at = p;
+            var name = reader.FString(ref p);
+            p += 8; // flags
+            if (!name.StartsWith(from, StringComparison.OrdinalIgnoreCase) || name.Length > from.Length && name[from.Length] != '_') continue;
+            var length = BinaryPrimitives.ReadInt32BigEndian(data.AsSpan(at));
+            var text = length >= 0 ? Encoding.Latin1.GetBytes(to) : Encoding.BigEndianUnicode.GetBytes(to);
+            text.CopyTo(data, at + 4);
+        }
     }
 
     private static InvalidDataException Damaged(string what) => new($"The package can't be renamed: {what}.");

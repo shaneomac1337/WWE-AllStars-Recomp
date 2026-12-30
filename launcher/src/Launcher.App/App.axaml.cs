@@ -18,6 +18,11 @@ public partial class App : Application
 
     public override void OnFrameworkInitializationCompleted()
     {
+        if (Options.Play)
+        {
+            PlayProgress.OnAppReady((IClassicDesktopStyleApplicationLifetime)ApplicationLifetime!);
+            return;
+        }
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {
             LauncherCrashHandler.InstallOnUiThread();

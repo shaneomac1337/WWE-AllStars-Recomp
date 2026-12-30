@@ -15,13 +15,7 @@ namespace rex::ui {
 class ImGuiDrawer;
 }
 
-struct ImFontAtlas;
-
 namespace wwe::settings {
-
-// Adds the page's fonts (Impact for headings, Segoe UI Bold for help text,
-// when Windows has them). Call from OnConfigureFonts.
-void AddFonts(ImFontAtlas* atlas);
 
 // Loads the page's settings file (wweallstars.settings.toml in user_data_root)
 // over the main config and logs the main config's parse error, which the SDK cannot log
@@ -38,8 +32,8 @@ struct RuntimeChoiceSources {
   std::string suggested_preset;          // for the GPU in use, named in the preset's help
 };
 
-// Registers the F4 bind, the controller combo (both sticks clicked) and the
-// guest input hold. Changes are saved to the settings file in user_data_root. run_on_ui runs a
+// Registers the F4 bind, the controller combo (both sticks clicked), the
+// guest input hold and the name box (name_box.h). Changes are saved to the settings file in user_data_root. run_on_ui runs a
 // function on the UI thread (the combo is seen on a guest thread). Call once
 // the ImGui drawer and the input system exist.
 void Configure(rex::ui::ImGuiDrawer* drawer, rex::input::InputSystem* input,

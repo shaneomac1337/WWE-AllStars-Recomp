@@ -36,7 +36,7 @@ public partial class MainWindow : Window
     private PortableLayout _layout = App.Options.Layout;
     private GameLauncher _game = NewGameLauncher(App.Options.Layout);
     private readonly UpdateChecker _updates =
-        UpdateChecker.ForProject(Http, typeof(App).Assembly.GetName().Version ?? new Version(0, 0));
+        UpdateChecker.ForProject(Http, typeof(App).Assembly.GetName().Version ?? new Version(0, 0), App.Options.ManagedByRecompLauncher);
     private LauncherPreferences _preferences = LauncherPreferences.Load(App.Options.Layout);
     private AvailableUpdate? _update;
     private string? _imagePath;
@@ -481,7 +481,7 @@ public partial class MainWindow : Window
 
     private void SetGameDataDirectory(string gameData)
     {
-        _layout = new PortableLayout(_layout.Root, gameData, _layout.GameExecutable);
+        _layout = new PortableLayout(_layout.Root, gameData, _layout.GameExecutable, _layout.DataRoot);
         App.Options = App.Options with { Layout = _layout };
         _game = NewGameLauncher(_layout);
         ShowCurrentScreen();
@@ -602,9 +602,9 @@ public partial class MainWindow : Window
         IReadOnlyList<ModInfo> mods;
         IReadOnlyList<ModConflict> conflicts;
         var online = OnlinePlayOn();
+        var library = Mods;
         try
         {
-            var library = Mods;
             mods = library.List();
             conflicts = library.Conflicts();
         }
@@ -658,13 +658,32 @@ public partial class MainWindow : Window
                 more.Children.Add(new TextBlock { Classes = { "small" }, TextWrapping = TextWrapping.Wrap, Text = "Off: " + problem });
             foreach (var note in mod.Notes)
                 more.Children.Add(new TextBlock { Classes = { "small" }, TextWrapping = TextWrapping.Wrap, Text = note });
+            if (mod.Attires.Count > 0 && mod.Problems.Count == 0)
+            {
+                var one = mod.Attires.Count == 1;
+                var add = new CheckBox { Content = one ? "Add it as an extra attire" : "Add them as extra attires", IsChecked = mod.AddsAttires };
+                AutomationProperties.SetName(add, $"{name}: {add.Content}");
+                add.IsCheckedChanged += (_, _) => SetAddsAttires(mod.Id, add.IsChecked == true);
+                controls[(mod.Id, "attires")] = add;
+                var wrestlers = library.AttireWrestlers(mod);
+                more.Children.Add(new TextBlock
+                {
+                    Classes = { "small" }, TextWrapping = TextWrapping.Wrap, Foreground = Brushes.White,
+                    Text = mod.AddsAttires
+                        ? $"New {(one ? "attire" : "attires")} for {wrestlers}. Press X on the select screen to change attire."
+                        : $"Replaces {(one ? "an attire" : "attires")} of {wrestlers}.",
+                });
+                more.Children.Add(add);
+            }
             if (mod.Manifest is not null && mod.Problems.Count == 0)
                 more.Children.Add(new TextBlock { Classes = { "small" }, TextWrapping = TextWrapping.Wrap, Text = ModOnlineRule.KindLine(mod, online) });
             if (mod.IsOffForOnline(online))
                 more.Children.Add(new TextBlock
                 {
                     Classes = { "small" }, TextWrapping = TextWrapping.Wrap, Foreground = this.FindResource("GoldBrush") as IBrush,
-                    Text = mod.IsContentMod
+                    Text = mod.AddsAttires
+                        ? "Off for online play: added attires are offline only. Let them replace the originals to use them online."
+                        : mod.IsContentMod
                         ? "Off for online play: content mods (new wrestlers) are offline only."
                         : mod.DlcPackages.Count > 0
                         ? "Off for online play: it replaces a package an installed DLC pack ships, which loads offline only."
@@ -780,6 +799,21 @@ public partial class MainWindow : Window
             ModsStatusText.Text = error.Message;
         }
         RefreshModsList(id, "toggle");
+        UpdateModsOnlineLine();
+    }
+
+    private void SetAddsAttires(string id, bool adds)
+    {
+        try
+        {
+            Mods.SetAddsAttires(id, adds);
+            ModChanged($"Mod {id}: its attires {(adds ? "are added" : "replace the originals")}");
+        }
+        catch (Exception error) when (error is LauncherException or IOException or UnauthorizedAccessException)
+        {
+            ModsStatusText.Text = error.Message;
+        }
+        RefreshModsList(id, "attires");
         UpdateModsOnlineLine();
     }
 

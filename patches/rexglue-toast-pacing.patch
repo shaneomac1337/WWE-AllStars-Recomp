@@ -1,0 +1,133 @@
+diff --git a/include/rex/ui/imgui_drawer.h b/include/rex/ui/imgui_drawer.h
+index a570fa0..3edc623 100644
+--- a/include/rex/ui/imgui_drawer.h
++++ b/include/rex/ui/imgui_drawer.h
+@@ -52,6 +52,9 @@ class ImGuiDrawer : public WindowInputListener, public UIDrawer {
+   // UI thread can skip the round trip entirely.
+   bool HasDialogs() const { return !dialogs_.empty(); }
+ 
++  // True while only dialogs that paint with guest frames are shown.
++  bool PaintsWithGuestFrames() const override;
++
+   // SetPresenter may be called from the destructor.
+   void SetPresenter(Presenter* new_presenter);
+   void SetImmediateDrawer(ImmediateDrawer* new_immediate_drawer);
+diff --git a/include/rex/ui/presenter.h b/include/rex/ui/presenter.h
+index 89a3b42..7f4ebbc 100644
+--- a/include/rex/ui/presenter.h
++++ b/include/rex/ui/presenter.h
+@@ -874,6 +874,8 @@ class Presenter {
+   void GuestOutputPacingThread();
+ 
+   void HandleUIDrawersChangeFromUIThread(bool drawers_were_empty);
++  // True if there are UI drawers and all of them paint with guest frames.
++  bool UIPaintsWithGuestFramesFromUIThread() const;
+ 
+   bool AreUITicksNeededFromUIThread() const {
+     // UI drawing should be done, and painting needs to be possible (coarsely
+diff --git a/include/rex/ui/ui_drawer.h b/include/rex/ui/ui_drawer.h
+index 4006af6..0d32313 100644
+--- a/include/rex/ui/ui_drawer.h
++++ b/include/rex/ui/ui_drawer.h
+@@ -30,6 +30,11 @@ class UIDrawer {
+   // quitting or resizing, if done in the UI, must be deferred via something
+   // like WindowedAppContext::CallInUIThreadDeferred.
+   virtual void Draw(UIDrawContext& context) = 0;
++
++  // True if the drawer is fine being drawn, and disappearing, with the next guest
++  // frame. The presenter then adds no presents of its own for it: one between two
++  // paced guest frames fills the present queue and makes the frames after it late.
++  virtual bool PaintsWithGuestFrames() const { return false; }
+ };
+ 
+ }  // namespace ui
+diff --git a/src/ui/imgui_drawer.cpp b/src/ui/imgui_drawer.cpp
+index 52a4d8b..0cad671 100644
+--- a/src/ui/imgui_drawer.cpp
++++ b/src/ui/imgui_drawer.cpp
+@@ -122,7 +122,10 @@ void ImGuiDrawer::AddDialog(ImGuiDialog* dialog) {
+   if (std::find(dialogs_.cbegin(), dialogs_.cend(), dialog) != dialogs_.cend()) {
+     return;
+   }
+-  if (dialogs_.empty() && !IsDrawingDialogs()) {
++  const bool was_empty = dialogs_.empty();
++  // Before attaching: the presenter asks whether the dialogs paint with guest frames.
++  dialogs_.push_back(dialog);
++  if (was_empty && !IsDrawingDialogs()) {
+     // First dialog added. !IsDrawingDialogs() is also checked because in a
+     // situation of removing the only dialog, then adding a dialog, from within
+     // a dialog's Draw function, re-registering the ImGuiDrawer may result in
+@@ -132,7 +135,13 @@ void ImGuiDrawer::AddDialog(ImGuiDialog* dialog) {
+       presenter_->AddUIDrawerFromUIThread(this, z_order_);
+     }
+   }
+-  dialogs_.push_back(dialog);
++}
++
++bool ImGuiDrawer::PaintsWithGuestFrames() const {
++  return !dialogs_.empty() &&
++         std::all_of(dialogs_.begin(), dialogs_.end(), [](const ImGuiDialog* dialog) {
++           return dialog->PaintsWithGuestFrames();
++         });
+ }
+ 
+ void ImGuiDrawer::RemoveDialog(ImGuiDialog* dialog) {
+@@ -437,8 +446,7 @@ void ImGuiDrawer::Draw(UIDrawContext& ui_draw_context) {
+   // it now if needed.
+   DetachIfLastDialogRemoved();
+ 
+-  if (std::any_of(dialogs_.begin(), dialogs_.end(),
+-                  [](const ImGuiDialog* dialog) { return !dialog->PaintsWithGuestFrames(); })) {
++  if (!dialogs_.empty() && !PaintsWithGuestFrames()) {
+     // Repaint (and handle input) continuously if still active. In detached mode
+     // there is no presenter; the app drives repaint via its own present loop.
+     // Dialogs that paint with guest frames are redrawn when the guest presents.
+diff --git a/src/ui/presenter.cpp b/src/ui/presenter.cpp
+index 0e341cb..d27ddf2 100644
+--- a/src/ui/presenter.cpp
++++ b/src/ui/presenter.cpp
+@@ -487,6 +487,7 @@ void Presenter::PaintFromUIThread(bool force_paint) {
+   // connection has become outdated and has requested the UI thread to
+   // reconnect).
+   bool draw_ui = !ui_drawers_.empty();
++  const bool ui_paints_with_guest_frames = UIPaintsWithGuestFramesFromUIThread();
+   bool do_paint = force_paint || draw_ui;
+   // Reset ui_thread_paint_requested_ unconditionally also, regardless of
+   // whether the UI needs to be drawn - the flag may be set to try reconnecting,
+@@ -584,9 +585,9 @@ void Presenter::PaintFromUIThread(bool force_paint) {
+   // paint_mode_.
+   if (paint_mode_ != PaintMode::kNone) {
+     // Immediately paint the guest output if requested explicitly or if the UI
+-    // has hidden itself.
++    // has hidden itself (unless the next guest frame is soon enough for it).
+     if (request_guest_output_paint_after_current_ui_thread_paint_ ||
+-        (draw_ui && ui_drawers_.empty())) {
++        (draw_ui && ui_drawers_.empty() && !ui_paints_with_guest_frames)) {
+       request_repaint_immediately = true;
+     }
+     if (request_ui_paint_after_current_ui_thread_paint_ && !ui_drawers_.empty()) {
+@@ -1893,6 +1894,12 @@ Presenter::PaintResult Presenter::PaintAndPresent(bool execute_ui_drawers) {
+   return result;
+ }
+ 
++bool Presenter::UIPaintsWithGuestFramesFromUIThread() const {
++  return !ui_drawers_.empty() &&
++         std::all_of(ui_drawers_.begin(), ui_drawers_.end(),
++                     [](const auto& entry) { return entry.second.drawer->PaintsWithGuestFrames(); });
++}
++
+ void Presenter::HandleUIDrawersChangeFromUIThread(bool drawers_were_empty) {
+   if (is_in_ui_thread_paint_) {
+     // Defer the refresh so no dangerous lifecycle-related changes happen during
+@@ -1919,6 +1926,11 @@ void Presenter::HandleUIDrawersChangeFromUIThread(bool drawers_were_empty) {
+     UpdateUITicksNeededFromUIThread();
+   }
+ 
++  if (UIPaintsWithGuestFramesFromUIThread()) {
++    // The next guest frame requests the paint.
++    return;
++  }
++
+   // Request painting so the changes to the UI drawer list are reflected as
+   // quickly as possible.
+   // RequestUIPaintFromUIThread is not enough, because a paint request is also

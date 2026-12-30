@@ -23,6 +23,21 @@ public sealed class SettingsSchemaDriftTests
             RedirectStandardOutput = true,
             RedirectStandardError = true,
         };
+        if (!OperatingSystem.IsWindows())
+        {
+            // Through Wine with its own prefix, so the test never touches the user's ~/.wine.
+            var wine = (Environment.GetEnvironmentVariable("PATH") ?? "").Split(':')
+                .Select(folder => Path.Combine(folder, "wine")).FirstOrDefault(File.Exists);
+            if (wine is null) Assert.Skip("Wine is not installed.");
+            var prefix = Path.Combine(Path.GetDirectoryName(game)!, "wine-prefix");
+            Directory.CreateDirectory(prefix);
+            info.FileName = wine;
+            info.ArgumentList.Add(game);
+            info.Environment["WINEPREFIX"] = prefix;
+            info.Environment["WINEDEBUG"] = "-all";
+            // No offer to download Mono or Gecko when the prefix is made.
+            info.Environment["WINEDLLOVERRIDES"] = "mscoree,mshtml=";
+        }
         info.ArgumentList.Add("--print-settings-schema");
         using var process = Process.Start(info)!;
         var errors = process.StandardError.ReadToEndAsync(cancel);

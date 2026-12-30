@@ -16,7 +16,7 @@ public sealed partial class ModLibrary
     /// </summary>
     private List<ModConflict> ContentConflicts(IEnumerable<ModInfo> mods)
     {
-        var content = mods.Where(mod => mod.UsesCombinedContent).ToList();
+        var content = mods.Where(mod => mod.ShipsContent).ToList();
         if (content.Count == 0) return [];
         var packs = PackFileNames();
         List<string> PacksShipping(string name) => [.. packs.Where(pack => pack.Names.Contains(name)).Select(pack => pack.DisplayName)];

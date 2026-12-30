@@ -1,4 +1,5 @@
-# SDK boilerplate lives in generated/rexglue.cmake.
+# SDK boilerplate lives in cmake/rexglue.cmake: codegen rewrites its own copy in generated/, which
+# would undo our changes.
 
 cmake_minimum_required(VERSION 3.25)
 # One product version for both exes: the launcher's <Version>, shown in
@@ -18,7 +19,7 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
 # Before the generated CMake, which embeds metadata/icons (game art) if it exists.
 include(cmake/no_game_art.cmake)
-include(generated/rexglue.cmake)
+include(cmake/rexglue.cmake)
 
 set(WWEALLSTARS_SOURCES
     src/main.cpp
@@ -29,6 +30,9 @@ set(WWEALLSTARS_SOURCES
     src/startup_paths.cpp
     src/image_check.cpp
     src/settings/settings_page.cpp
+    src/settings/game_style.cpp
+    src/settings/name_box.cpp
+    src/settings/achievement_popup.cpp
     src/settings/options_hooks.cpp
     src/settings/schema_export.cpp
     src/settings/gpu_list.cpp
@@ -42,6 +46,9 @@ set(WWEALLSTARS_SOURCES
     src/online/net_wake_hooks.cpp
     src/game_bug_fixes.cpp
     src/cheats.cpp
+    src/recomp_achievements.cpp
+    src/added_attires.cpp
+    src/superstar_slots.cpp
     src/unlock_everything.cpp
     src/faster_starts.cpp
     src/match_music.cpp
@@ -248,6 +255,18 @@ target_include_directories(wweallstars_native_deps PUBLIC
     ${WWEALLSTARS_ZSTD} ${WWEALLSTARS_XENOSRECOMP_THIRDPARTY}/smol-v/source)
 target_link_libraries(wweallstars PRIVATE wweallstars_native_deps)
 
+# Unlocks for RecompLauncher (src/recomp_achievements.h).
+set(WWEALLSTARS_ACH "${CMAKE_CURRENT_SOURCE_DIR}/third_party/recomp-achievements")
+file(GLOB wwe_ach_rcheevos CONFIGURE_DEPENDS "${WWEALLSTARS_ACH}/rcheevos/src/*/*.c")
+add_library(wweallstars_achievements STATIC
+    ${WWEALLSTARS_ACH}/src/rl_achievements.c ${WWEALLSTARS_ACH}/src/rl_ra.c
+    ${WWEALLSTARS_ACH}/cjson/cJSON.c ${wwe_ach_rcheevos})
+target_compile_definitions(wweallstars_achievements PRIVATE RC_DISABLE_LUA _CRT_SECURE_NO_WARNINGS)
+target_compile_options(wweallstars_achievements PRIVATE -w)
+target_include_directories(wweallstars_achievements PUBLIC ${WWEALLSTARS_ACH}/include
+    PRIVATE ${WWEALLSTARS_ACH}/rcheevos/include ${WWEALLSTARS_ACH}/rcheevos/src ${WWEALLSTARS_ACH}/cjson)
+target_link_libraries(wweallstars PRIVATE wweallstars_achievements)
+
 # XenosRecomp, the shader converter, inside the game exe (src/native/shader_convert_mode.h,
 # ADR-0029). Its fmt is header-only in its own inline namespace, its xxHash inline, and it needs
 # zstd's compressor on top of the decompressor above.
@@ -332,6 +351,7 @@ if(WWE_BUILD_TESTS AND REXSDK_DIR)
         tests/native/test_sampler_choice.cpp
         tests/native/test_write_watch.cpp
         tests/native/test_resolve_watch.cpp
+        tests/native/test_pool_block.cpp
         tests/native/test_draw_skips.cpp
         tests/native/test_renderer_fallback.cpp
         tests/native/test_gpu_failure.cpp
@@ -359,6 +379,7 @@ if(WWE_BUILD_TESTS AND REXSDK_DIR)
         tests/core/test_frame_capture.cpp
         tests/core/test_setting_lifecycles.cpp
         tests/core/test_settings_page.cpp
+        tests/core/test_name_box.cpp
         tests/core/test_graphics_preset.cpp
         tests/core/test_gpu_suggestion.cpp
         tests/core/test_crash_report.cpp
@@ -374,6 +395,7 @@ if(WWE_BUILD_TESTS AND REXSDK_DIR)
         tests/core/test_text_settings.cpp
         tests/core/test_runtime_choices.cpp
         tests/core/test_options_row.cpp
+        tests/core/test_added_attires.cpp
         tests/core/test_exit_row.cpp
         tests/core/test_startup_paths.cpp
         tests/core/test_image_check.cpp

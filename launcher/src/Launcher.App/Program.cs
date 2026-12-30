@@ -12,7 +12,7 @@ internal static class Program
         LauncherOptions options;
         try
         {
-            options = LauncherOptions.Parse(args, AppContext.BaseDirectory) with
+            options = LauncherOptions.Parse(args, AppContext.BaseDirectory, Environment.GetEnvironmentVariable) with
             {
                 FileLinker = FilePlatform.Linker,
                 RecycleBin = FilePlatform.RecycleBin,
@@ -27,15 +27,7 @@ internal static class Program
         if (options.Headless)
         {
             HostConsole.Current.Attach();
-            try
-            {
-                return HeadlessCommands.Run(options, Console.Out, () => DateTimeOffset.Now);
-            }
-            catch (LauncherException error)
-            {
-                Console.Error.WriteLine(error.Message);
-                return 1;
-            }
+            return options.Play ? PlayProgress.Run(options) : RunHeadless(options);
         }
         App.Options = options;
         App.Log = LauncherLog.Start(options.Layout, () => DateTimeOffset.Now);
@@ -43,6 +35,19 @@ internal static class Program
         App.Log.Write($"Launcher started: {Environment.OSVersion}, arguments: {string.Join(' ', args)}");
         LauncherCrashHandler.Install();
         return BuildAvaloniaApp().StartWithClassicDesktopLifetime(args);
+    }
+
+    internal static int RunHeadless(LauncherOptions options, Action<double, string>? onPlayProgress = null)
+    {
+        try
+        {
+            return HeadlessCommands.Run(options, Console.Out, () => DateTimeOffset.Now, onPlayProgress);
+        }
+        catch (LauncherException error)
+        {
+            Console.Error.WriteLine(error.Message);
+            return 1;
+        }
     }
 
     // Also used by the Avalonia previewer.

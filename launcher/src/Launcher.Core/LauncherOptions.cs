@@ -16,7 +16,11 @@ namespace WweAllStars.Launcher.Core;
 /// <c>--extract</c> unpacks it next to the game data (it requires TU2), <c>--repair</c> repairs the
 /// update folder from it, and alone it adds TU2 to a finished install (the 0.9.0 upgrade).
 /// <c>--tu-manifest</c> replaces the built-in TU2 manifest. <c>--add-dlc &lt;path&gt;</c> checks and
-/// installs the DLC packs in a package, folder or archive. <c>--reduce-effects</c> opens the
+/// installs the DLC packs in a package, folder or archive. <c>--setup</c> does all of it in one go
+/// for another launcher, from <c>--iso</c>, <c>--title-update</c> and <c>--add-dlc</c>, and
+/// <c>--play</c> starts the game without this window (<see cref="EasySetup"/>). <c>--data</c>
+/// puts everything that is written in another folder; without it, <c>RECOMPLAUNCHER_DATA</c> does.
+/// An option's path can follow it as the next argument or after <c>=</c>. <c>--reduce-effects</c> opens the
 /// window without Mica and animations, for a launcher that freezes before its settings open.
 /// <c>--debug-crash</c> and <c>--debug-crash-task</c> make the window launcher throw on its UI
 /// thread or on a background task, to test its crash report.
@@ -33,6 +37,21 @@ public sealed record LauncherOptions(PortableLayout Layout, bool PrintArguments)
     public string? TitleUpdate { get; init; }
     public string? TitleUpdateManifestPath { get; init; }
     public string? AddDlc { get; init; }
+
+    /// <summary>Prepare everything the game needs, for another launcher.</summary>
+    public bool Setup { get; init; }
+
+    /// <summary>The disc image <see cref="Setup"/> copies the game from; not needed once it is copied.</summary>
+    public string? SetupImage { get; init; }
+
+    /// <summary>Start the game without this launcher's window.</summary>
+    public bool Play { get; init; }
+
+    /// <summary>RecompLauncher started this: it brings the player every release, so the window does not check.</summary>
+    public bool ManagedByRecompLauncher { get; init; }
+
+    /// <summary>Play was pressed in RecompLauncher's Big Picture mode, on a TV or a handheld: always fullscreen.</summary>
+    public bool BigPicture { get; init; }
     public bool ReduceEffects { get; init; }
     public LauncherDebugCrash DebugCrash { get; init; }
 
@@ -45,7 +64,7 @@ public sealed record LauncherOptions(PortableLayout Layout, bool PrintArguments)
 
     private readonly string? _shaderConverter;
 
-    public bool Headless => PrintArguments || VerifyImage is not null || ExtractImage is not null || RepairImage is not null ||
+    public bool Headless => Setup || Play || PrintArguments || VerifyImage is not null || ExtractImage is not null || RepairImage is not null ||
         PrepareShaders || PreparePipelines || TitleUpdate is not null || AddDlc is not null;
 
     public DiscManifest Manifest => ManifestPath is null ? DiscManifest.Supported : LoadManifest(ManifestPath);
@@ -54,12 +73,18 @@ public sealed record LauncherOptions(PortableLayout Layout, bool PrintArguments)
         ? TitleUpdateManifest.Supported
         : Load(TitleUpdateManifestPath, "title update manifest", path => TitleUpdateManifest.Parse(File.ReadAllText(path)));
 
-    public static LauncherOptions Parse(IReadOnlyList<string> args, string launcherDirectory)
+    /// <summary>The folder RecompLauncher keeps a game's own files in, beside its programs.</summary>
+    public const string RecompLauncherDataFolder = "recompdata";
+
+    /// <param name="environment">Reads an environment variable; null reads none.</param>
+    public static LauncherOptions Parse(IReadOnlyList<string> args, string launcherDirectory, Func<string, string?>? environment = null)
     {
+        args = [.. args.SelectMany(SplitValue)];
         string root = launcherDirectory;
         string? gameData = null, game = null, verify = null, extract = null, repair = null, manifest = null, xenosRecomp = null,
-            titleUpdate = null, titleUpdateManifest = null, addDlc = null;
-        bool printArguments = false, restart = false, prepareShaders = false, preparePipelines = false, reduceEffects = false;
+            titleUpdate = null, titleUpdateManifest = null, addDlc = null, iso = null, data = null;
+        bool printArguments = false, restart = false, prepareShaders = false, preparePipelines = false, reduceEffects = false,
+            setup = false, play = false, ownRoot = true;
         var debugCrash = LauncherDebugCrash.None;
         for (var i = 0; i < args.Count; i++)
         {
@@ -71,7 +96,7 @@ public sealed record LauncherOptions(PortableLayout Layout, bool PrintArguments)
                 case "--repair": repair = Value(args, ref i); break;
                 case "--restart": restart = true; break;
                 case "--manifest": manifest = Value(args, ref i); break;
-                case "--root": root = Value(args, ref i); break;
+                case "--root": root = Value(args, ref i); ownRoot = false; break;
                 case "--game-data": gameData = Value(args, ref i); break;
                 case "--game": game = Value(args, ref i); break;
                 case "--prepare-shaders": prepareShaders = true; break;
@@ -80,6 +105,10 @@ public sealed record LauncherOptions(PortableLayout Layout, bool PrintArguments)
                 case "--title-update": titleUpdate = Value(args, ref i); break;
                 case "--tu-manifest": titleUpdateManifest = Value(args, ref i); break;
                 case "--add-dlc": addDlc = Value(args, ref i); break;
+                case "--setup": setup = true; break;
+                case "--iso": iso = Value(args, ref i); break;
+                case "--play": play = true; break;
+                case "--data": data = Value(args, ref i); break;
                 case "--reduce-effects": reduceEffects = true; break;
                 case "--debug-crash": debugCrash = LauncherDebugCrash.UiThread; break;
                 case "--debug-crash-task": debugCrash = LauncherDebugCrash.BackgroundTask; break;
@@ -87,8 +116,12 @@ public sealed record LauncherOptions(PortableLayout Layout, bool PrintArguments)
             }
         }
         // Without --game-data, the folder chosen at setup, remembered in userdata.
-        gameData ??= LauncherState.RememberedGameData(new PortableLayout(root).UserDataDirectory);
-        var options = new LauncherOptions(new PortableLayout(root, gameData, game), printArguments)
+        if (data is null && ownRoot && environment?.Invoke("RECOMPLAUNCHER_DATA") is { Length: > 0 } given) data = given;
+        // Opened by hand in a folder RecompLauncher set up, to add mods, say: the same data.
+        if (data is null && Path.Combine(root, RecompLauncherDataFolder) is var beside &&
+            Directory.Exists(Path.Combine(beside, "userdata")) && !Directory.Exists(Path.Combine(root, "userdata"))) data = beside;
+        gameData ??= LauncherState.RememberedGameData(new PortableLayout(root, dataDirectory: data).UserDataDirectory);
+        var options = new LauncherOptions(new PortableLayout(root, gameData, game, data), printArguments)
         {
             VerifyImage = verify,
             ExtractImage = extract,
@@ -100,6 +133,11 @@ public sealed record LauncherOptions(PortableLayout Layout, bool PrintArguments)
             TitleUpdate = titleUpdate,
             TitleUpdateManifestPath = titleUpdateManifest,
             AddDlc = addDlc,
+            Setup = setup,
+            SetupImage = iso,
+            Play = play,
+            ManagedByRecompLauncher = environment?.Invoke("RECOMPLAUNCHER") == "1",
+            BigPicture = environment?.Invoke("RECOMPLAUNCHER_MODE") == "bigpicture",
             ReduceEffects = reduceEffects,
             DebugCrash = debugCrash,
         };
@@ -145,6 +183,12 @@ public sealed record LauncherOptions(PortableLayout Layout, bool PrintArguments)
         }
     }
 
+    /// <summary><c>--option=value</c> as its two arguments: another launcher leaves out the whole argument of a file it was not given.</summary>
+    private static string[] SplitValue(string argument) =>
+        argument.StartsWith("--", StringComparison.Ordinal) && argument.IndexOf('=') is > 0 and var at
+            ? [argument[..at], argument[(at + 1)..]]
+            : [argument];
+
     private static string Value(IReadOnlyList<string> args, ref int i)
     {
         if (i + 1 >= args.Count || args[i + 1].StartsWith("--", StringComparison.Ordinal))
@@ -156,10 +200,19 @@ public sealed record LauncherOptions(PortableLayout Layout, bool PrintArguments)
 /// <summary>The launcher's modes that print and exit without a window.</summary>
 public static class HeadlessCommands
 {
-    public static int Run(LauncherOptions options, TextWriter output, Func<DateTimeOffset> clock)
+    /// <param name="onPlayProgress">Told what <c>--play</c> prepares before the game starts, 1 when it has started.</param>
+    public static int Run(LauncherOptions options, TextWriter output, Func<DateTimeOffset> clock, Action<double, string>? onPlayProgress = null)
     {
         try
         {
+            if (options.Setup)
+            {
+                new EasySetup(options, new StreamingPrepareRunner(PipelineTimeout), output).Setup();
+                return 0;
+            }
+            if (options.Play)
+                return new EasySetup(options, new StreamingPrepareRunner(PipelineTimeout), output, onPlayProgress)
+                    .Play(new GameLauncher(options.Layout, new DetachedProcessStarter(), clock));
             if (options.VerifyImage is { } verify)
             {
                 NewSetup(options).Verify(verify);

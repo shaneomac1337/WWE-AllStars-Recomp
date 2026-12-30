@@ -42,7 +42,7 @@ public sealed partial class ModLibrary
                 foreach (var package in mod.OverlayPackages)
                     winners[package.Name] = package;
             var leftOutMods = leftOut.Select(mod => new LeftOutMod(mod.Id, mod.Manifest!.Name, mod.Manifest.Version,
-                mod.ForcedGameplayReason ?? (mod.IsContentMod ? "a content mod (new wrestlers), offline only."
+                mod.ForcedGameplayReason ?? (mod.AddsAttires ? "it adds attires, offline only." : mod.IsContentMod ? "a content mod (new wrestlers), offline only."
                     : mod.DlcPackages.Count > 0 ? "it replaces a package an installed DLC pack ships, offline only."
                     : "a gameplay mod."))).ToList();
 
@@ -85,7 +85,7 @@ public sealed partial class ModLibrary
             var report = new ModLoadReport([.. inUse.Select(mod => new UsedMod(mod.Id, mod.Manifest!.Name, mod.Manifest.Version,
             [
                 .. mod.Packages.Where(package => winners.TryGetValue(package.Name, out var winner) && ReferenceEquals(winner, package)
-                    || mod.DlcPackages.Contains(package) && supplied[mod.Id].Contains(package.Name)).Select(package => package.Name),
+                    || (mod.DlcPackages.Contains(package) || mod.AttirePackages.Contains(package)) && supplied[mod.Id].Contains(package.Name)).Select(package => package.Name),
                 .. config is null ? [] : mod.Config.Where(config.Applied.Contains).Select(file => file.Shown),
                 .. mod.Content.Select(file => file.Shown).Where(supplied[mod.Id].Contains),
             ]))])
@@ -115,7 +115,7 @@ public sealed partial class ModLibrary
         {
             stamp.Append("mod ").Append(mod.Id).Append('\n');
             // Not the pack's packages: installing or removing a pack moves them, and must rebuild the folder.
-            foreach (var package in mod.OverlayPackages) Add(StampLabel("package", package.MadeAs), package.Path);
+            foreach (var package in mod.OverlayPackages) Add(StampLabel("package", package.MadeAs, package.FixTextures), package.Path);
             foreach (var file in mod.Config) Add($"config {file.Bundle}", file.Path);
         }
         foreach (var edit in launcherEdits) stamp.Append("launcher ").Append(edit.Name).Append('\n');
@@ -136,18 +136,18 @@ public sealed partial class ModLibrary
             if (name.Equals(PatchTocFileName, StringComparison.OrdinalIgnoreCase) || replaced.Contains(name) || bundles.ContainsKey(name)) continue;
             LinkOrCopy(path, Path.Combine(partial, name));
         }
-        // A renamed package is a new file (package-rename spec), and needs its own sizes in PatchTOC.txt.
+        // A renamed or corrected package is a new file (package-rename spec), and needs its own sizes in PatchTOC.txt.
         var tocEntries = new List<ModPackage>();
         foreach (var package in packages)
         {
             var target = Path.Combine(partial, package.Name);
-            if (package.MadeAs is null)
+            if (package.MadeAs is null && !package.FixTextures)
             {
                 LinkOrCopy(package.Path, target);
                 tocEntries.Add(package);
                 continue;
             }
-            WriteRenamed(package.Path, package.MadeAs, target);
+            WriteEdited(package.Path, package.MadeAs, target);
             tocEntries.Add(package with { Size = new FileInfo(target).Length, UncompressedSize = UncompressedSize(target) });
         }
         // The rebuilt bundles are new files, and need their new sizes: TU2 lists its bundles in PatchTOC.txt.
@@ -169,23 +169,33 @@ public sealed partial class ModLibrary
     }
 
     /// <summary>
-    /// A stamp line's <paramref name="label"/>, naming what a renamed file was made as, so a
-    /// rename always rebuilds the folder it is written into.
+    /// A stamp line's <paramref name="label"/>, naming what a renamed file was made as and whether
+    /// its textures are corrected, so either always rebuilds the folder it is written into.
     /// </summary>
-    private static string StampLabel(string label, string? madeAs) => madeAs is null ? label : $"{label} as {madeAs}";
+    private static string StampLabel(string label, string? madeAs, bool fixTextures) =>
+        (madeAs is null ? label : $"{label} as {madeAs}") + (fixTextures ? " with textures corrected" : "");
 
     /// <summary>
-    /// Writes <paramref name="source"/>, made as <paramref name="madeAs"/>, to <paramref name="target"/>
-    /// as the package of its file name. A failed write leaves no <paramref name="target"/>.
+    /// Writes <paramref name="source"/> to <paramref name="target"/> with its textures' labels
+    /// corrected, and as the package of its file name when it was made as another
+    /// (<paramref name="madeAs"/>). A failed write leaves no <paramref name="target"/>.
     /// </summary>
-    /// <exception cref="IOException">The package could not be renamed.</exception>
-    private static void WriteRenamed(string source, string madeAs, string target)
+    /// <exception cref="IOException">The package could not be rewritten.</exception>
+    private static void WriteEdited(string source, string? madeAs, string target) => WriteEdited(source, target, madeAs, (input, output) =>
+    {
+        if (madeAs is null) PackageRename.WriteCorrected(input, output);
+        else PackageRename.Write(input, madeAs, Path.GetFileName(target), output);
+    });
+
+    /// <summary>Writes <paramref name="target"/> with <paramref name="write"/>; a failure names the package it was renamed from, if any.</summary>
+    /// <exception cref="IOException">The package could not be rewritten.</exception>
+    private static void WriteEdited(string source, string target, string? madeAs, Action<Stream, Stream> write)
     {
         try
         {
             using var input = File.OpenRead(source);
             using var output = File.Create(target);
-            PackageRename.Write(input, madeAs, Path.GetFileName(target), output);
+            write(input, output);
         }
         catch (Exception error)
         {
@@ -198,7 +208,9 @@ public sealed partial class ModLibrary
                 // Left in the folder being built, which the next build clears first.
             }
             if (error is InvalidDataException or ArgumentException)
-                throw new IOException($"{Path.GetFileName(target)} could not be renamed from {madeAs}: {error.Message}", error);
+                throw new IOException(madeAs is null
+                    ? $"{Path.GetFileName(target)} could not have its textures corrected: {error.Message}"
+                    : $"{Path.GetFileName(target)} could not be renamed from {madeAs}: {error.Message}", error);
             throw;
         }
     }
@@ -263,6 +275,7 @@ public sealed record ModLoadReport(IReadOnlyList<UsedMod> Used)
             ? "no official pack"
             : "official packs " + string.Join(", ", Content.Packs.Select(pack => $"{pack.DisplayName} ({pack.FileName})")))],
         .. Content?.Roster.Select(fill => $"roster: CharacterData_{fill.Id} filled by {fill.ModName} {fill.ModVersion} ({fill.ModId})") ?? [],
+        .. Content?.Attires.Select(attire => $"attire: {attire.Package} added beside {attire.Original} by {attire.ModName} {attire.ModVersion} ({attire.ModId})") ?? [],
         .. LeftOut.Count == 0 ? [] : (string[])[$"mods: {LeftOut.Count} off for online play"],
         .. LeftOut.Select(mod => $"off for online play: {mod.Name} {mod.Version} ({mod.Id}): {mod.Reason}"),
         .. ConfigEdits.Select(edit => $"config: {edit.ModName}: {edit.Bundle} {edit.Ini}: {edit.Outcome}"),

@@ -1,0 +1,1020 @@
+{
+  "$schema": "https://recomplauncher.com/schema/recomplauncher.json",
+  "format": 1,
+  "name": "WWE All Stars Recomp",
+  "repo": "shaneomac1337/WWE-AllStars-Recomp",
+  "inputs": [
+    {
+      "id": "game",
+      "role": "game",
+      "label": "WWE All Stars, USA/Europe disc (.iso)",
+      "help": "The Xbox 360 USA/Europe release, dumped from your own disc.",
+      "formats": [
+        {
+          "type": "file",
+          "extensions": [
+            "iso"
+          ]
+        }
+      ],
+      "check": {
+        "ids": [
+          "54510866"
+        ]
+      }
+    },
+    {
+      "id": "update",
+      "role": "update",
+      "label": "Title Update 2",
+      "help": "The update from your own console: tu00000005_00000000, or a file starting with TU_. A zip with it works too.",
+      "formats": [
+        {
+          "type": "file"
+        }
+      ]
+    },
+    {
+      "id": "dlc1",
+      "role": "dlc",
+      "optional": true,
+      "label": "Million Dollar Pack",
+      "help": "The DLC with extra wrestlers, if you bought it: its package file from your console, or a zip.",
+      "formats": [
+        {
+          "type": "file"
+        }
+      ]
+    }
+  ],
+  "prepare": {
+    "program": [
+      "WWEAllStarsLauncher.exe"
+    ],
+    "args": [
+      "--setup",
+      "--iso={input:game}",
+      "--title-update={input:update}",
+      "--add-dlc={input:dlc1}"
+    ],
+    "label": "Copying your game and preparing its graphics",
+    "done": [
+      "{data}/gamedata/.wweallstars-setup",
+      "{data}/updatedata/.wweallstars-update"
+    ],
+    "keeps_copy": true
+  },
+  "start": {
+    "program": [
+      "WWEAllStarsLauncher.exe"
+    ],
+    "args": [
+      "--play"
+    ],
+    "opens": "game"
+  },
+  "config": [
+    {
+      "id": "main",
+      "format": "toml",
+      "file": [
+        {
+          "path": "{data}/userdata/wweallstars.settings.toml"
+        }
+      ]
+    }
+  ],
+  "settings": [
+    {
+      "id": "fullscreen",
+      "label": "Display Mode",
+      "help": "Fill the screen, or play in a window.",
+      "group": "Display",
+      "choices": [
+        {
+          "label": "Windowed",
+          "set": {
+            "fullscreen": "false"
+          }
+        },
+        {
+          "label": "Fullscreen",
+          "set": {
+            "fullscreen": "true"
+          }
+        }
+      ],
+      "defaults": {
+        "fullscreen": "true"
+      }
+    },
+    {
+      "id": "present_allow_overscan_cutoff",
+      "label": "Fill Screen (Crop Edges)",
+      "help": "Fills a 16:10 screen, like the Steam Deck's, by cropping a little of each side.",
+      "group": "Display",
+      "choices": [
+        {
+          "label": "Off",
+          "set": {
+            "present_allow_overscan_cutoff": "false"
+          }
+        },
+        {
+          "label": "On",
+          "set": {
+            "present_allow_overscan_cutoff": "true"
+          }
+        }
+      ],
+      "defaults": {
+        "present_allow_overscan_cutoff": "false"
+      }
+    },
+    {
+      "id": "user_language",
+      "label": "Language",
+      "help": "The language of the menus and text.",
+      "group": "Display",
+      "choices": [
+        {
+          "label": "English",
+          "set": {
+            "user_language": "1"
+          }
+        },
+        {
+          "label": "German",
+          "set": {
+            "user_language": "3"
+          }
+        },
+        {
+          "label": "French",
+          "set": {
+            "user_language": "4"
+          }
+        },
+        {
+          "label": "Spanish",
+          "set": {
+            "user_language": "5"
+          }
+        },
+        {
+          "label": "Italian",
+          "set": {
+            "user_language": "6"
+          }
+        }
+      ],
+      "defaults": {
+        "user_language": "1"
+      }
+    },
+    {
+      "id": "present_vsync",
+      "label": "VSync",
+      "help": "Stops the picture tearing. Off has the lowest input lag.",
+      "group": "Display",
+      "choices": [
+        {
+          "label": "On",
+          "set": {
+            "present_vsync": "true"
+          }
+        },
+        {
+          "label": "Off",
+          "set": {
+            "present_vsync": "false"
+          }
+        }
+      ],
+      "defaults": {
+        "present_vsync": "true"
+      },
+      "advanced": true
+    },
+    {
+      "id": "vblank_follows_display",
+      "label": "Lock to Display",
+      "help": "Times the game to a 60, 120 or 240 Hz display, so no frame is held or dropped.",
+      "group": "Display",
+      "choices": [
+        {
+          "label": "On",
+          "set": {
+            "vblank_follows_display": "true"
+          }
+        },
+        {
+          "label": "Off",
+          "set": {
+            "vblank_follows_display": "false"
+          }
+        }
+      ],
+      "defaults": {
+        "vblank_follows_display": "true"
+      },
+      "advanced": true
+    },
+    {
+      "id": "graphics_preset",
+      "label": "Graphics Preset",
+      "help": "High suits most graphics cards. Low suits the Steam Deck and laptops, Ultra a strong card.",
+      "group": "Graphics",
+      "choices": [
+        {
+          "label": "Low",
+          "set": {
+            "wwe_native_resolution_scale": "1",
+            "wwe_native_cas": "0",
+            "wwe_native_anisotropy": "2"
+          }
+        },
+        {
+          "label": "Medium",
+          "set": {
+            "wwe_native_resolution_scale": "1",
+            "wwe_native_cas": "0.5",
+            "wwe_native_anisotropy": "3"
+          }
+        },
+        {
+          "label": "High",
+          "set": {
+            "wwe_native_resolution_scale": "2",
+            "wwe_native_cas": "0.5",
+            "wwe_native_anisotropy": "3"
+          }
+        },
+        {
+          "label": "Ultra",
+          "set": {
+            "wwe_native_resolution_scale": "3",
+            "wwe_native_cas": "0.25",
+            "wwe_native_anisotropy": "5"
+          }
+        }
+      ],
+      "defaults": {
+        "wwe_native_resolution_scale": "2",
+        "wwe_native_cas": "0.5",
+        "wwe_native_anisotropy": "3"
+      },
+      "when": {
+        "wwe_native_renderer": "true"
+      }
+    },
+    {
+      "id": "wwe_120fps_matches",
+      "label": "120 fps Matches",
+      "help": "Offline matches at 120 fps, on a 120 Hz or faster display with a strong graphics card.",
+      "group": "Graphics",
+      "choices": [
+        {
+          "label": "Off",
+          "set": {
+            "wwe_120fps_matches": "false"
+          }
+        },
+        {
+          "label": "On",
+          "set": {
+            "wwe_120fps_matches": "true"
+          }
+        }
+      ],
+      "defaults": {
+        "wwe_120fps_matches": "false"
+      }
+    },
+    {
+      "id": "wwe_native_renderer",
+      "label": "Renderer",
+      "help": "Native is fast and sharp. Switch to Emulated only if the picture is wrong or the game won't start.",
+      "group": "Graphics",
+      "choices": [
+        {
+          "label": "Native",
+          "set": {
+            "wwe_native_renderer": "true"
+          }
+        },
+        {
+          "label": "Emulated",
+          "set": {
+            "wwe_native_renderer": "false"
+          }
+        }
+      ],
+      "defaults": {
+        "wwe_native_renderer": "true"
+      }
+    },
+    {
+      "id": "wwe_native_resolution_scale",
+      "label": "Render Resolution",
+      "help": "What the game draws at. 720p is the Xbox 360's own; higher is sharper and needs more power.",
+      "group": "Graphics",
+      "choices": [
+        {
+          "label": "720p",
+          "set": {
+            "wwe_native_resolution_scale": "1"
+          }
+        },
+        {
+          "label": "1440p",
+          "set": {
+            "wwe_native_resolution_scale": "2"
+          }
+        },
+        {
+          "label": "2160p",
+          "set": {
+            "wwe_native_resolution_scale": "3"
+          }
+        },
+        {
+          "label": "2880p",
+          "set": {
+            "wwe_native_resolution_scale": "4"
+          }
+        }
+      ],
+      "defaults": {
+        "wwe_native_resolution_scale": "2"
+      },
+      "advanced": true,
+      "when": {
+        "wwe_native_renderer": "true"
+      }
+    },
+    {
+      "id": "wwe_native_cas",
+      "label": "Sharpening",
+      "help": "Sharpens the final picture.",
+      "group": "Graphics",
+      "choices": [
+        {
+          "label": "Off",
+          "set": {
+            "wwe_native_cas": "0"
+          }
+        },
+        {
+          "label": "Low",
+          "set": {
+            "wwe_native_cas": "0.25"
+          }
+        },
+        {
+          "label": "Medium",
+          "set": {
+            "wwe_native_cas": "0.5"
+          }
+        },
+        {
+          "label": "High",
+          "set": {
+            "wwe_native_cas": "1"
+          }
+        }
+      ],
+      "defaults": {
+        "wwe_native_cas": "0.5"
+      },
+      "advanced": true,
+      "when": {
+        "wwe_native_renderer": "true"
+      }
+    },
+    {
+      "id": "wwe_native_anisotropy",
+      "label": "Texture Filtering",
+      "help": "Keeps the mat, ropes and crowd sharp at an angle.",
+      "group": "Graphics",
+      "choices": [
+        {
+          "label": "Off",
+          "set": {
+            "wwe_native_anisotropy": "0"
+          }
+        },
+        {
+          "label": "2x",
+          "set": {
+            "wwe_native_anisotropy": "2"
+          }
+        },
+        {
+          "label": "4x",
+          "set": {
+            "wwe_native_anisotropy": "3"
+          }
+        },
+        {
+          "label": "8x",
+          "set": {
+            "wwe_native_anisotropy": "4"
+          }
+        },
+        {
+          "label": "16x",
+          "set": {
+            "wwe_native_anisotropy": "5"
+          }
+        }
+      ],
+      "defaults": {
+        "wwe_native_anisotropy": "3"
+      },
+      "advanced": true,
+      "when": {
+        "wwe_native_renderer": "true"
+      }
+    },
+    {
+      "id": "wwe_native_color_mode",
+      "label": "Colour",
+      "help": "Original has the Xbox 360's rich colours. Natural shows more detail in dark areas.",
+      "group": "Graphics",
+      "choices": [
+        {
+          "label": "Original",
+          "set": {
+            "wwe_native_color_mode": "0"
+          }
+        },
+        {
+          "label": "Natural",
+          "set": {
+            "wwe_native_color_mode": "1"
+          }
+        }
+      ],
+      "defaults": {
+        "wwe_native_color_mode": "0"
+      },
+      "advanced": true,
+      "when": {
+        "wwe_native_renderer": "true"
+      }
+    },
+    {
+      "id": "wwe_60fps_entrances",
+      "label": "60 fps Entrances",
+      "help": "Entrances at 60 fps instead of the Xbox 360's 30.",
+      "group": "Graphics",
+      "choices": [
+        {
+          "label": "Off",
+          "set": {
+            "wwe_60fps_entrances": "false"
+          }
+        },
+        {
+          "label": "On",
+          "set": {
+            "wwe_60fps_entrances": "true"
+          }
+        }
+      ],
+      "defaults": {
+        "wwe_60fps_entrances": "true"
+      },
+      "advanced": true
+    },
+    {
+      "id": "wwe_vibration_mode",
+      "label": "Vibration",
+      "help": "Enhanced rumbles on every hit you take. Original only on aerial hits, as on the Xbox 360.",
+      "group": "Controls",
+      "choices": [
+        {
+          "label": "Off",
+          "set": {
+            "wwe_vibration_mode": "0"
+          }
+        },
+        {
+          "label": "Original",
+          "set": {
+            "wwe_vibration_mode": "1"
+          }
+        },
+        {
+          "label": "Enhanced",
+          "set": {
+            "wwe_vibration_mode": "2"
+          }
+        }
+      ],
+      "defaults": {
+        "wwe_vibration_mode": "2"
+      }
+    },
+    {
+      "id": "wwe_vibration_strength",
+      "label": "Vibration Strength",
+      "help": "How strong every rumble is.",
+      "group": "Controls",
+      "choices": [
+        {
+          "label": "0%",
+          "set": {
+            "wwe_vibration_strength": "0"
+          }
+        },
+        {
+          "label": "25%",
+          "set": {
+            "wwe_vibration_strength": "25"
+          }
+        },
+        {
+          "label": "50%",
+          "set": {
+            "wwe_vibration_strength": "50"
+          }
+        },
+        {
+          "label": "75%",
+          "set": {
+            "wwe_vibration_strength": "75"
+          }
+        },
+        {
+          "label": "100%",
+          "set": {
+            "wwe_vibration_strength": "100"
+          }
+        }
+      ],
+      "defaults": {
+        "wwe_vibration_strength": "100"
+      },
+      "advanced": true
+    },
+    {
+      "id": "mnk_mode",
+      "label": "Keyboard",
+      "help": "Lets the keyboard play as player 1, alongside any controller.",
+      "group": "Controls",
+      "choices": [
+        {
+          "label": "Off",
+          "set": {
+            "mnk_mode": "false"
+          }
+        },
+        {
+          "label": "On",
+          "set": {
+            "mnk_mode": "true"
+          }
+        }
+      ],
+      "defaults": {
+        "mnk_mode": "true"
+      },
+      "advanced": true
+    },
+    {
+      "id": "keys",
+      "label": "Keyboard Keys",
+      "group": "Controls",
+      "advanced": true,
+      "help": "The key for each controller button. X and A are quick strike and grab, Y and B strong ones.",
+      "when": {
+        "mnk_mode": "true"
+      },
+      "bindings": {
+        "separator": ",",
+        "max": 3,
+        "names": {
+          "Ctrl": "Control",
+          "Page Up": "PageUp",
+          "Page Down": "PageDown",
+          "Backquote": "Backtick",
+          "Equal": "Plus",
+          "BracketLeft": "LBracket",
+          "BracketRight": "RBracket",
+          "Mouse Left": "LMB",
+          "Mouse Right": "RMB",
+          "Mouse Middle": "MMB",
+          "Numpad 0": "Numpad0",
+          "Numpad 1": "Numpad1",
+          "Numpad 2": "Numpad2",
+          "Numpad 3": "Numpad3",
+          "Numpad 4": "Numpad4",
+          "Numpad 5": "Numpad5",
+          "Numpad 6": "Numpad6",
+          "Numpad 7": "Numpad7",
+          "Numpad 8": "Numpad8",
+          "Numpad 9": "Numpad9",
+          "NumpadAdd": "NumpadPlus",
+          "NumpadSubtract": "NumpadMinus",
+          "NumpadMultiply": "NumpadStar",
+          "NumpadDivide": "NumpadSlash"
+        },
+        "actions": [
+          {
+            "label": "A",
+            "key": "keybind_a"
+          },
+          {
+            "label": "B",
+            "key": "keybind_b"
+          },
+          {
+            "label": "X",
+            "key": "keybind_x"
+          },
+          {
+            "label": "Y",
+            "key": "keybind_y"
+          },
+          {
+            "label": "LB",
+            "key": "keybind_left_shoulder"
+          },
+          {
+            "label": "RB",
+            "key": "keybind_right_shoulder"
+          },
+          {
+            "label": "LT",
+            "key": "keybind_left_trigger"
+          },
+          {
+            "label": "RT",
+            "key": "keybind_right_trigger"
+          },
+          {
+            "label": "Left Stick Up",
+            "key": "keybind_lstick_up"
+          },
+          {
+            "label": "Left Stick Down",
+            "key": "keybind_lstick_down"
+          },
+          {
+            "label": "Left Stick Left",
+            "key": "keybind_lstick_left"
+          },
+          {
+            "label": "Left Stick Right",
+            "key": "keybind_lstick_right"
+          },
+          {
+            "label": "Left Stick Click",
+            "key": "keybind_lstick_press"
+          },
+          {
+            "label": "Right Stick Up",
+            "key": "keybind_rstick_up"
+          },
+          {
+            "label": "Right Stick Down",
+            "key": "keybind_rstick_down"
+          },
+          {
+            "label": "Right Stick Left",
+            "key": "keybind_rstick_left"
+          },
+          {
+            "label": "Right Stick Right",
+            "key": "keybind_rstick_right"
+          },
+          {
+            "label": "Right Stick Click",
+            "key": "keybind_rstick_press"
+          },
+          {
+            "label": "D-Pad Up",
+            "key": "keybind_dpad_up"
+          },
+          {
+            "label": "D-Pad Down",
+            "key": "keybind_dpad_down"
+          },
+          {
+            "label": "D-Pad Left",
+            "key": "keybind_dpad_left"
+          },
+          {
+            "label": "D-Pad Right",
+            "key": "keybind_dpad_right"
+          },
+          {
+            "label": "Start",
+            "key": "keybind_start"
+          },
+          {
+            "label": "Back",
+            "key": "keybind_back"
+          }
+        ]
+      },
+      "defaults": {
+        "keybind_a": "K",
+        "keybind_b": "I,Backspace",
+        "keybind_x": "J",
+        "keybind_y": "U",
+        "keybind_left_shoulder": "L",
+        "keybind_right_shoulder": "Semicolon",
+        "keybind_left_trigger": "F,E",
+        "keybind_right_trigger": "Space",
+        "keybind_lstick_up": "W",
+        "keybind_lstick_down": "S",
+        "keybind_lstick_left": "A",
+        "keybind_lstick_right": "D",
+        "keybind_lstick_press": "C",
+        "keybind_rstick_up": "9",
+        "keybind_rstick_down": "0",
+        "keybind_rstick_left": "O",
+        "keybind_rstick_right": "P",
+        "keybind_rstick_press": "N",
+        "keybind_dpad_up": "Up",
+        "keybind_dpad_down": "Down",
+        "keybind_dpad_left": "Left",
+        "keybind_dpad_right": "Right",
+        "keybind_start": "Tab,Return",
+        "keybind_back": "Z"
+      }
+    },
+    {
+      "id": "wwe_unlock_everything",
+      "label": "Unlock Everything",
+      "help": "Opens every wrestler, arena, attire and match. Turn it off to see only what you unlocked yourself.",
+      "group": "Gameplay",
+      "choices": [
+        {
+          "label": "Off",
+          "set": {
+            "wwe_unlock_everything": "false"
+          }
+        },
+        {
+          "label": "On",
+          "set": {
+            "wwe_unlock_everything": "true"
+          }
+        }
+      ],
+      "defaults": {
+        "wwe_unlock_everything": "false"
+      }
+    },
+    {
+      "id": "wwe_skip_startup_logos",
+      "label": "Skip Startup Logos",
+      "help": "Skips the logo movies, so the menu comes about 12 seconds sooner.",
+      "group": "Gameplay",
+      "choices": [
+        {
+          "label": "Off",
+          "set": {
+            "wwe_skip_startup_logos": "false"
+          }
+        },
+        {
+          "label": "On",
+          "set": {
+            "wwe_skip_startup_logos": "true"
+          }
+        }
+      ],
+      "defaults": {
+        "wwe_skip_startup_logos": "false"
+      }
+    },
+    {
+      "id": "wwe_short_loading_screens",
+      "label": "Shorter Loading Screens",
+      "help": "Cuts about 10 seconds of waiting before a match. The tips pass too fast to read.",
+      "group": "Gameplay",
+      "choices": [
+        {
+          "label": "Off",
+          "set": {
+            "wwe_short_loading_screens": "false"
+          }
+        },
+        {
+          "label": "On",
+          "set": {
+            "wwe_short_loading_screens": "true"
+          }
+        }
+      ],
+      "defaults": {
+        "wwe_short_loading_screens": "true"
+      },
+      "advanced": true
+    },
+    {
+      "id": "audio_mute",
+      "label": "Mute",
+      "help": "Silences the game.",
+      "group": "Gameplay",
+      "choices": [
+        {
+          "label": "Off",
+          "set": {
+            "audio_mute": "false"
+          }
+        },
+        {
+          "label": "On",
+          "set": {
+            "audio_mute": "true"
+          }
+        }
+      ],
+      "defaults": {
+        "audio_mute": "false"
+      },
+      "advanced": true
+    },
+    {
+      "id": "wwe_cheat_infinite_finishers",
+      "label": "Cheat: Infinite Finishers",
+      "help": "Your finisher bar is always full. Does nothing online.",
+      "group": "Gameplay",
+      "choices": [
+        {
+          "label": "Off",
+          "set": {
+            "wwe_cheat_infinite_finishers": "false"
+          }
+        },
+        {
+          "label": "On",
+          "set": {
+            "wwe_cheat_infinite_finishers": "true"
+          }
+        }
+      ],
+      "defaults": {
+        "wwe_cheat_infinite_finishers": "false"
+      },
+      "advanced": true
+    },
+    {
+      "id": "wwe_cheat_infinite_signatures",
+      "label": "Cheat: Infinite Signatures",
+      "help": "Your signature bar is always full. Does nothing online.",
+      "group": "Gameplay",
+      "choices": [
+        {
+          "label": "Off",
+          "set": {
+            "wwe_cheat_infinite_signatures": "false"
+          }
+        },
+        {
+          "label": "On",
+          "set": {
+            "wwe_cheat_infinite_signatures": "true"
+          }
+        }
+      ],
+      "defaults": {
+        "wwe_cheat_infinite_signatures": "false"
+      },
+      "advanced": true
+    },
+    {
+      "id": "wwe_cheat_max_health",
+      "label": "Cheat: Max Health",
+      "help": "You and your partner take no damage, but can still be pinned. Does nothing online.",
+      "group": "Gameplay",
+      "choices": [
+        {
+          "label": "Off",
+          "set": {
+            "wwe_cheat_max_health": "false"
+          }
+        },
+        {
+          "label": "On",
+          "set": {
+            "wwe_cheat_max_health": "true"
+          }
+        }
+      ],
+      "defaults": {
+        "wwe_cheat_max_health": "false"
+      },
+      "advanced": true
+    },
+    {
+      "id": "wwe_cheat_weak_enemy",
+      "label": "Cheat: Weak Enemy",
+      "help": "CPU opponents lose health three times as fast. Does nothing online.",
+      "group": "Gameplay",
+      "choices": [
+        {
+          "label": "Off",
+          "set": {
+            "wwe_cheat_weak_enemy": "false"
+          }
+        },
+        {
+          "label": "On",
+          "set": {
+            "wwe_cheat_weak_enemy": "true"
+          }
+        }
+      ],
+      "defaults": {
+        "wwe_cheat_weak_enemy": "false"
+      },
+      "advanced": true
+    },
+    {
+      "id": "wwe_cheat_no_reversal",
+      "label": "Cheat: No Reversal",
+      "help": "CPU opponents can't reverse your moves. Does nothing online.",
+      "group": "Gameplay",
+      "choices": [
+        {
+          "label": "Off",
+          "set": {
+            "wwe_cheat_no_reversal": "false"
+          }
+        },
+        {
+          "label": "On",
+          "set": {
+            "wwe_cheat_no_reversal": "true"
+          }
+        }
+      ],
+      "defaults": {
+        "wwe_cheat_no_reversal": "false"
+      },
+      "advanced": true
+    }
+  ],
+  "saves": [
+    "{data}/userdata/B13EBABEBABEBABE",
+    "{data}/userdata/achievements",
+    "{data}/userdata/wweallstars.settings.toml"
+  ],
+  "folders": {
+    "game": [
+      {
+        "path": "{data}/gamedata"
+      }
+    ],
+    "logs": [
+      {
+        "path": "{data}/logs"
+      }
+    ],
+    "mods": [
+      {
+        "path": "{data}/mods"
+      }
+    ]
+  },
+  "actions": [
+    {
+      "id": "mods",
+      "label": "Open Mods Folder",
+      "open": "mods",
+      "help": "Put a mod here, as a folder, zip, 7z or rar. It is on the next time you play."
+    },
+    {
+      "id": "logs",
+      "label": "Open Logs Folder",
+      "open": "logs"
+    }
+  ],
+  "exit_codes": {
+    "20": "The game files are missing or incomplete. Set the game up again from its page.",
+    "21": "The game is already running. Close it first, then press Play.",
+    "22": "Your graphics card stopped working in the Native renderer. Update its driver, or set Renderer to Emulated in the game's settings and play again."
+  },
+  "system": {
+    "windows": {
+      "version": "10",
+      "graphics": {
+        "vulkan": "1.3"
+      }
+    },
+    "minimum": {
+      "os": "Windows 10 or 11, 64-bit",
+      "cpu": "64-bit, with SSE4.2 (nearly every PC since 2011)",
+      "gpu": "A graphics card with Vulkan 1.3 and an up-to-date driver",
+      "storage": "8 GB"
+    },
+    "notes": "A controller is recommended; the keyboard works too. Tested on Windows 11 with an AMD Radeon RX 7900 XT, and on the Steam Deck through Proton (60 fps on the Low preset)."
+  }
+}

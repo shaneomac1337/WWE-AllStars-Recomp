@@ -347,6 +347,7 @@ public sealed class ModContentTests : IDisposable
     [Fact]
     public void A_combined_content_stamp_that_cant_be_deleted_stops_the_removal_and_names_it()
     {
+        Assert.SkipUnless(OperatingSystem.IsWindows(), "only Windows refuses to delete an open file");
         var tu2 = Tu2();
         ContentMod("Wrestler", ("CHR_120_A.xxx", PlainPackage));
         var library = LibraryWithOn("Wrestler");

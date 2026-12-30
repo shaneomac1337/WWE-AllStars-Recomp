@@ -32,8 +32,8 @@ and refuses anything else.
 | | |
 | --- | --- |
 | Tested and playable | Exhibition 1v1 with entrances, finishers and the result screen; Path of Champions; Fantasy Warfare; Create a Superstar; 4 local players; DLC wrestlers (Million Dollar Pack); online Player Match |
-| Tested hardware | Windows 11 with an AMD Radeon RX 7900 XT; Steam Deck on SteamOS through Proton, at 60 fps on the Low preset |
-| Not tested yet | NVIDIA and Intel GPUs, Windows 10, desktop Linux |
+| Tested hardware | Windows 11 with an AMD Radeon RX 7900 XT or an Intel HD Graphics 520; Steam Deck on SteamOS through Proton, at 60 fps on the Low preset; desktop Linux (CachyOS, GE-Proton) with the RX 7900 XT |
+| Not tested yet | NVIDIA GPUs, newer Intel GPUs, Windows 10 |
 | Not supported | Ranked Match and leaderboards; the in-game store (add DLC from the launcher) |
 
 The game runs at its original 60 frames per second, on the Steam Deck too. Anything not
@@ -114,6 +114,19 @@ Press **F4**, or click both sticks, to open the PC SETTINGS page over the game. 
 a row in the game's own OPTIONS menu. Display mode, VSync, sharpening, texture filtering,
 sound and vibration change at once; the rest apply at the next start. The launcher and the
 game share one settings file.
+
+### 100 Created Superstars
+
+Create a Superstar saves up to 100 superstars; the original stops at 15. The lists are in A to Z
+order, and a superstar you make joins it at the next start. The saves are the same as before: an
+older version of the port loads 15 of them and leaves the rest alone.
+
+### Naming a superstar
+
+Create A Superstar asks for the name in a box styled after the game's menus. With a pad, **A**
+types the selected letter, **X** deletes, **Y** adds a space, **LB** switches capitals, **Start**
+accepts and **B** cancels. With a keyboard, type the name, then press **Enter** to accept or
+**Esc** to cancel. The mouse works too.
 
 ### Fill screen
 
@@ -208,7 +221,8 @@ block before it is installed.
 
 The launcher's Mods page installs mods from a zip, 7z, rar or folder, turns them on and off,
 sets their load order and shows conflicts. Mods can replace packages, edit config and text,
-and add new wrestlers in the roster's free slots. Your game files are never changed. With
+add new wrestlers in the roster's free slots, and give a wrestler extra attires instead of
+replacing his own (**X** on the select screen). Your game files are never changed. With
 online play on, only mods that change looks load. The [modding guide](docs/modding.md)
 explains the format, and [`docs/example-mod`](docs/example-mod) is a commented example.
 
@@ -277,6 +291,18 @@ and its session logs go to the same `logs` folder. Before setup it only tells yo
 the launcher once. The launcher is still where you change settings, add DLC and repair an
 install.
 
+### RecompLauncher
+
+The port works with [RecompLauncher](https://recomplauncher.com): it asks for your disc
+image, Title Update 2 and optional DLC, sets the game up, shows the settings on its own page
+and starts the game without the launcher window. Everything the game writes then goes in the
+`recompdata` folder beside it. To add a mod, choose **Open Mods Folder** in the game's settings
+there and put its zip, 7z, rar or folder in: it is on the next time you play. To turn mods off or
+change their order, open `WWEAllStarsLauncher.exe` in the game's folder: it uses the same data. In
+Big Picture mode the game always starts fullscreen. Achievements go to RecompLauncher as you earn
+them (Recomp Achievements); with a cheat on they count as casual. Updates come through RecompLauncher, so our launcher doesn't
+check for them when RecompLauncher starts it.
+
 ### Crash reports
 
 When the game crashes, or the GPU stops working, the game saves a crash report: one zip
@@ -333,7 +359,7 @@ work, and it's the game's final version.
 **Does it run on Steam Deck or Linux?**
 Yes on the Steam Deck: add the launcher to Steam as a non-Steam game and run it through
 Proton on SteamOS. It plays at 60 fps on the Low preset, which the game picks on a Deck by
-itself. Desktop Linux hasn't been tested yet.
+itself. It also runs on desktop Linux: we tested CachyOS with GE-Proton and an RX 7900 XT.
 
 **Can I use ReShade?**
 You can, at your own risk; the port doesn't ship or support it. ReShade works on the final
@@ -379,6 +405,27 @@ pwsh ./scripts/package.ps1 -Jobs 8
 
 The build accepts only the known executable (SHA-256 `521c2325…6892`) and Title Update 2
 (`a6a45704…ed6a`). `package.ps1` fails if any game-derived file ends up in the zip.
+
+### Build on Linux
+
+The same scripts compile the Windows version on Linux, and Proton runs it. There is no native
+Linux version. You need PowerShell 7, CMake, Ninja, Python 3 and Git, plus the Windows SDK and
+MSVC files from a Windows drive with Visual Studio 2026 Build Tools: Microsoft doesn't offer
+them for Linux. Mount that drive (read-only is enough) and pass it to the first script, which
+copies them into `.tools/`:
+
+```sh
+pwsh ./scripts/bootstrap.ps1 -WindowsDrive /mnt/windows
+pwsh ./scripts/prepare-vulkan.ps1
+git clone --recursive https://github.com/zolaware/reblue-XenosRecomp.git .tools/xenosrecomp
+pwsh ./scripts/build-xenosrecomp.ps1
+```
+
+Then extract the disc and run `-Action Codegen`, `Configure` and `Build` as above.
+`-Action Test` runs the tests through Proton: it needs `umu-run`, and a
+[GE-Proton](https://github.com/GloriousEggroll/proton-ge-custom/releases) release unpacked in
+`.tools/proton/`. `-Action Launcher` and `package.ps1` work as on Windows and make the same
+player zip.
 
 <details>
 <summary>Build variants and PGO</summary>
@@ -435,6 +482,7 @@ The design decisions are in [`docs/adr`](docs/adr) and the investigations in
   patches started; used with the author's permission
 - [nex-go](https://github.com/PretendoNetwork/nex-go) by Pretendo Network, which the game server uses
   for the game's online protocol
+- [RecompLauncher](https://recomplauncher.com)'s Recomp Achievements library, which reports achievements to it
 - AMD FidelityFX CAS, for sharpening
 - Anton and Barlow Condensed (SIL Open Font License), the launcher's type
 - [SVR2011-Recomp](https://github.com/shaneomac1337/SVR2011-Recomp), this project's sibling

@@ -17,6 +17,15 @@
     <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
     <DebugType>none</DebugType>
   </PropertyGroup>
+  <!-- On Linux (scripts/build.ps1 passes WindowsSdkCopy): .NET compiles the Windows exe but refuses to
+       link it, so LLVM's linker does. The overlay finds the SDK's files whatever the case of their names. -->
+  <PropertyGroup Condition="'$(WindowsSdkCopy)' != ''">
+    <DisableUnsupportedError>true</DisableUnsupportedError>
+    <IlcUseEnvironmentalTools>true</IlcUseEnvironmentalTools>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(WindowsSdkCopy)' != ''">
+    <LinkerArg Include="/vfsoverlay:&quot;$(WindowsSdkCopy)/overlay.yaml&quot;" />
+  </ItemGroup>
   <ItemGroup>
     <PackageReference Include="Avalonia" />
     <PackageReference Include="Avalonia.Desktop" />

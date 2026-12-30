@@ -1,0 +1,211 @@
+diff --git a/include/rex/input/input_system.h b/include/rex/input/input_system.h
+index 93e506b..9a3021b 100644
+--- a/include/rex/input/input_system.h
++++ b/include/rex/input/input_system.h
+@@ -52,6 +52,9 @@ class InputSystem : public system::IInputSystem {
+   /// The last real state the game polled for user_index, as if no hold were
+   /// on. False if the user has not been polled or has no controller.
+   bool HeldState(uint32_t user_index, X_INPUT_STATE* out_state);
++  /// As HeldState, from real controllers only: a host text box needs to tell a
++  /// typed letter from the pad button that letter is bound to.
++  bool HeldPadState(uint32_t user_index, X_INPUT_STATE* out_state);
+ 
+   /// Replaces any previous assignment. Call before the guest starts polling.
+   void SetDeviceAssignment(std::unique_ptr<DeviceAssignment> assignment);
+@@ -108,6 +111,8 @@ class InputSystem : public system::IInputSystem {
+   std::function<bool()> guest_input_hold_;
+   X_INPUT_STATE real_state_[4] = {};
+   bool has_real_state_[4] = {};
++  X_INPUT_STATE pad_state_[4] = {};
++  bool has_pad_state_[4] = {};
+ 
+   // Guards the ledger, its log, the request trace and the backend name.
+   std::mutex vibration_mutex_;
+diff --git a/include/rex/kernel/xam/keyboard_prompt.h b/include/rex/kernel/xam/keyboard_prompt.h
+new file mode 100644
+index 0000000..c6c683e
+--- /dev/null
++++ b/include/rex/kernel/xam/keyboard_prompt.h
+@@ -0,0 +1,42 @@
++// The game's own look for XamShowKeyboardUI: without a view, the kernel shows
++// its plain ImGui box.
++
++#pragma once
++
++#include <cstddef>
++#include <cstdint>
++#include <functional>
++#include <memory>
++#include <string>
++
++struct ImGuiIO;
++
++namespace rex::kernel::xam {
++
++struct KeyboardPrompt {
++  uint32_t user_index = 0;
++  std::string title;        // UTF-8, may be empty
++  std::string description;  // UTF-8, may be empty
++  std::u16string default_text;
++  size_t max_length = 0;  // characters the game's buffer takes, without the terminator
++};
++
++// Created, drawn and destroyed on the UI thread.
++class KeyboardPromptView {
++ public:
++  enum class State { kOpen, kAccepted, kCancelled };
++
++  virtual ~KeyboardPromptView() = default;
++  // Called every frame. The prompt ends with the first state other than kOpen.
++  virtual State Draw(ImGuiIO& io) = 0;
++  // The answer, read once Draw returned kAccepted.
++  virtual std::u16string text() const = 0;
++};
++
++using KeyboardPromptFactory =
++    std::function<std::unique_ptr<KeyboardPromptView>(const KeyboardPrompt& prompt)>;
++
++// Call before the guest starts.
++void SetKeyboardPromptView(KeyboardPromptFactory factory);
++
++}  // namespace rex::kernel::xam
+diff --git a/src/input/input_system.cpp b/src/input/input_system.cpp
+index 927c936..b8f3b71 100644
+--- a/src/input/input_system.cpp
++++ b/src/input/input_system.cpp
+@@ -107,6 +107,15 @@ bool InputSystem::HeldState(uint32_t user_index, X_INPUT_STATE* out_state) {
+   return true;
+ }
+ 
++bool InputSystem::HeldPadState(uint32_t user_index, X_INPUT_STATE* out_state) {
++  std::lock_guard lock(hold_mutex_);
++  if (user_index >= 4 || !has_pad_state_[user_index]) {
++    return false;
++  }
++  *out_state = pad_state_[user_index];
++  return true;
++}
++
+ void InputSystem::SetDeviceAssignment(std::unique_ptr<DeviceAssignment> assignment) {
+   assignment_ = std::move(assignment);
+   if (assignment_) {
+@@ -260,6 +269,8 @@ X_RESULT InputSystem::GetState(uint32_t user_index, X_INPUT_STATE* out_state) {
+ 
+   X_INPUT_STATE merged = {};
+   bool any = false;
++  X_INPUT_STATE pads = {};
++  bool any_pad = false;
+   for (DeviceId id : ids) {
+     auto* driver = DriverForDevice(id);
+     if (!driver) {
+@@ -270,6 +281,14 @@ X_RESULT InputSystem::GetState(uint32_t user_index, X_INPUT_STATE* out_state) {
+       continue;
+     }
+     active_devices_.Observe(user_index, id, state.gamepad);
++    if (const DeviceInfo* info = DeviceInfoFor(id); info && !info->synthetic) {
++      if (!any_pad) {
++        pads = state;
++        any_pad = true;
++      } else {
++        MergeInto(pads, state);
++      }
++    }
+     if (!any) {
+       merged = state;
+       any = true;
+@@ -282,6 +301,7 @@ X_RESULT InputSystem::GetState(uint32_t user_index, X_INPUT_STATE* out_state) {
+     if (user_index < 4) {
+       std::lock_guard lock(hold_mutex_);
+       has_real_state_[user_index] = false;
++      has_pad_state_[user_index] = false;
+     }
+     return X_ERROR_DEVICE_NOT_CONNECTED;
+   }
+@@ -289,6 +309,8 @@ X_RESULT InputSystem::GetState(uint32_t user_index, X_INPUT_STATE* out_state) {
+     std::lock_guard lock(hold_mutex_);
+     real_state_[user_index] = merged;
+     has_real_state_[user_index] = true;
++    pad_state_[user_index] = pads;
++    has_pad_state_[user_index] = any_pad;
+   }
+   if (GuestInputHeld()) {
+     merged.gamepad = {};  // the packet number still advances with the real pad
+diff --git a/src/kernel/xam/xam_ui.cpp b/src/kernel/xam/xam_ui.cpp
+index 73a3017..b99b6a5 100644
+--- a/src/kernel/xam/xam_ui.cpp
++++ b/src/kernel/xam/xam_ui.cpp
+@@ -22,6 +22,7 @@ REXCVAR_DEFINE_BOOL(headless, false, "Kernel",
+ REXCVAR_DEFINE_STRING(headless_keyboard_text, "", "Kernel",
+                       "With headless: the text a keyboard prompt without default text "
+                       "answers (automated runs that must name something)");
++#include <rex/kernel/xam/keyboard_prompt.h>
+ #include <rex/kernel/xam/private.h>
+ #include <rex/hook.h>
+ #include <rex/types.h>
+@@ -427,6 +428,37 @@ class KeyboardInputDialog : public XamDialog {
+   bool cancelled_ = true;
+ };
+ 
++static KeyboardPromptFactory keyboard_prompt_factory_;
++
++void SetKeyboardPromptView(KeyboardPromptFactory factory) {
++  keyboard_prompt_factory_ = std::move(factory);
++}
++
++// Shows the game's own view of a keyboard prompt.
++class KeyboardViewDialog : public XamDialog {
++ public:
++  KeyboardViewDialog(rex::ui::ImGuiDrawer* imgui_drawer, const KeyboardPrompt& prompt)
++      : XamDialog(imgui_drawer), view_(keyboard_prompt_factory_(prompt)) {}
++
++  bool accepted() const { return state_ == KeyboardPromptView::State::kAccepted; }
++  std::u16string text() const { return view_->text(); }
++
++  void OnDraw(ImGuiIO& io) override {
++    // The dialog can be drawn again between Close and its deletion.
++    if (state_ != KeyboardPromptView::State::kOpen) {
++      return;
++    }
++    state_ = view_->Draw(io);
++    if (state_ != KeyboardPromptView::State::kOpen) {
++      Close();
++    }
++  }
++
++ private:
++  std::unique_ptr<KeyboardPromptView> view_;
++  KeyboardPromptView::State state_ = KeyboardPromptView::State::kOpen;
++};
++
+ // https://www.se7ensins.com/forums/threads/release-how-to-use-xshowkeyboardui-release.906568/
+ u32 XamShowKeyboardUI_entry(u32 user_index, u32 flags, mapped_wstring default_text,
+                             mapped_wstring title, mapped_wstring description, mapped_wstring buffer,
+@@ -491,7 +523,27 @@ u32 XamShowKeyboardUI_entry(u32 user_index, u32 flags, mapped_wstring default_te
+                            REX_KERNEL_MEMORY()->TranslateVirtual(default_text.guest_address())))
+                      : "";
+ 
+-    if (imgui_drawer) {
++    if (imgui_drawer && keyboard_prompt_factory_) {
++      KeyboardPrompt prompt;
++      prompt.user_index = user_index;
++      prompt.title = title_str;
++      prompt.description = desc_str;
++      prompt.default_text = rex::string::to_utf16(def_text_str);
++      prompt.max_length = buffer_length ? size_t(buffer_length) - 1 : 0;
++      result = xeXamDispatchDialogEx<KeyboardViewDialog>(
++          [=]() { return new KeyboardViewDialog(imgui_drawer, prompt); },
++          [buffer, buffer_length](KeyboardViewDialog* dialog, uint32_t& extended_error,
++                                  uint32_t& length) -> X_RESULT {
++            length = 0;
++            extended_error = X_ERROR_CANCELLED;
++            if (dialog->accepted()) {
++              rex::string::copy_and_swap_truncating(buffer, dialog->text(), buffer_length);
++              extended_error = X_ERROR_SUCCESS;
++            }
++            return X_ERROR_SUCCESS;
++          },
++          overlapped.guest_address());
++    } else if (imgui_drawer) {
+       uint32_t buffer_length_safe = buffer_length + 1;  // +1 for null terminator, just in case
+       result = xeXamDispatchDialogEx<KeyboardInputDialog>(
+           [=]() {

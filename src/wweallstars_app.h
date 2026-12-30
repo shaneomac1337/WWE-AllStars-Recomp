@@ -26,11 +26,13 @@
 #include "native/native_renderer.h"
 #include "resolve_watch.h"
 #include "script_input.h"
+#include "settings/achievement_popup.h"
 #include "settings/config_file.h"
 #include "settings/exit_row.h"
 #include "settings/gpu_list.h"
 #include "settings/port_defaults.h"
 #include "settings/schema.h"
+#include "settings/game_style.h"
 #include "settings/settings_page.h"
 #include "startup_paths.h"
 #include "version_line.h"
@@ -111,7 +113,11 @@ class WweAllStarsApp : public rex::ReXApp {
     wwe::crash::SetSettingsFile(wwe::settings::SettingsPath(user_data_folder_));
   }
 
-  void OnConfigureFonts(ImFontAtlas* atlas) override { wwe::settings::AddFonts(atlas); }
+  void OnConfigureFonts(ImFontAtlas* atlas) override { wwe::settings::style::AddFonts(atlas); }
+
+  std::unique_ptr<rex::ui::AchievementNotificationDialog> CreateAchievementNotificationDialog() override {
+    return wwe::settings::CreateAchievementPopup(imgui_drawer(), immediate_drawer(), runtime());
+  }
 
   // The PC SETTINGS page's own file, over the main config (command-line flags
   // still win), before anything reads the settings.

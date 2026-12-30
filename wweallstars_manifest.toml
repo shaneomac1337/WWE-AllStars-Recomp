@@ -686,6 +686,17 @@ address = 0x82B96B2C
 name = "WweLoaderMovieRetry"
 registers = ["r1", "r13", "fpscr", "r3", "r24", "r30", "r31"]
 
+# GitHub #24: match loads crash writing to an address no heap has. The pool allocator 0x82411F28 loads
+# the free block (lwz r10,16(r11) at 0x82412054), takes one from its count at +4 (0x8241205C-0x82412064)
+# and returns block + count * block size (mullw at 0x82412070). The report's registers show count
+# 0x4D0C077E and size 0xA0: 0x4D58EB00 + 0x4D0C077E * 0xA0 = 0x74DD99C0, the address that faulted. The
+# count was a heap pointer that something wrote at +4 of a freed block. The hook repairs it. r29 is the
+# size class, block size at +16. Void.
+[[entrypoint.midasm_hook]]
+address = 0x82412058
+name = "WwePoolFreeBlock"
+registers = ["r10", "r29"]
+
 # Cheats (GitHub #15, docs/research/cheats.md). The pawn tick: mr r3,r31 at 0x82AE772C, bl 0x82ADD0A8
 # at 0x82AE7734. The finisher gate 0x82BA41C0 tests stats +0x13C against +0x144, and 0x82B0C070 adds to
 # it; the energy gate 0x82BA4028 reads stats +0x130 (max +0x138). Stats = pawn +0x19B0. Void.
@@ -709,3 +720,95 @@ address = 0x82BABB84
 name = "WweCheatNoReversal"
 registers = ["r30"]
 jump_address_on_true = 0x82BABBA4
+
+# 100 slots for Created Superstars (src/superstar_slots.cpp, docs/research/superstar-slots.md).
+# The Edit/Copy/Delete list 0x82B9FA58 runs r30 over slots 0-14: 0x82B9FB64 addi r30,r30,1 /
+# cmpwi cr6,r30,15 / blt cr6,0x82b9fa9c. The hook moves r30 on to the extra slots; true repeats.
+[[entrypoint.midasm_hook]]
+address = 0x82B9FB68
+name = "WweSuperstarMenuLoop"
+registers = ["r30"]
+jump_address_on_true = 0x82B9FA9C
+
+# Same loop: 0x82B9FB10 extsw r11,r30 / stw r22,112(r31) / std r11,88(r31) / lfd / fcfid makes
+# the slot number the menu gets. At the stw, r11 is the number and nothing else reads it. Void.
+[[entrypoint.midasm_hook]]
+address = 0x82B9FB14
+name = "WweSuperstarMenuNumber"
+registers = ["r11", "r30"]
+
+# Same loop: 0x82B9FACC mr r4,r30 / bl 0x82b07bf8 gets the slot's record. The hook at the bl
+# picks another slot in r4, so the menu lists them in slot order. Void.
+[[entrypoint.midasm_hook]]
+address = 0x82B9FAD0
+name = "WweSuperstarMenuSlot"
+registers = ["r4"]
+
+# The list of names in use 0x82BCFE58: 0x82BD0088 addi r29,r29,1 / cmpwi cr6,r29,15 /
+# blt cr6,0x82bd000c.
+[[entrypoint.midasm_hook]]
+address = 0x82BD008C
+name = "WweSuperstarNamesLoop"
+registers = ["r29"]
+jump_address_on_true = 0x82BD000C
+
+# Sending a superstar online 0x82BF8F08 looks its slot up by name: 0x82BF8FA4 addi r30,r30,1 /
+# cmpwi cr6,r30,15 / blt cr6,0x82bf8f5c.
+[[entrypoint.midasm_hook]]
+address = 0x82BF8FA8
+name = "WweSuperstarSendLoop"
+registers = ["r30"]
+jump_address_on_true = 0x82BF8F5C
+
+# The start-up load 0x82B08C50: r3 = first free slot, 0x82B08F20 cmpwi cr6,r3,15 /
+# bge cr6,0x82b0900c (the "too many saves" path) / 0x82B08F28 addi r11,r3,4.
+[[entrypoint.midasm_hook]]
+address = 0x82B08F20
+name = "WweSuperstarLoadSlot"
+registers = ["r3"]
+jump_address_on_true = 0x82B08F28
+
+# Putting a superstar in a match 0x82B088B8: r30 = slot, 0x82B08924 cmpwi cr6,r30,15 /
+# bge cr6,0x82b08a7c (fails) / 0x82B0892C addi r11,r30,5.
+[[entrypoint.midasm_hook]]
+address = 0x82B08924
+name = "WweSuperstarMatchSlot"
+registers = ["r30"]
+jump_address_on_true = 0x82B0892C
+
+# Three functions find a slot by name (0x82B08048) and then only take slots 0-18: cmpwi cr6,r3,19 /
+# bge cr6 (record = 0) / addi r11,r3,5. 0x82B086C8 deletes a superstar (the 0 crashed it at
+# 0x82B0E788), 0x82B08200 stores a changed one, 0x82B082A8 returns the record.
+[[entrypoint.midasm_hook]]
+address = 0x82B08790
+name = "WweSuperstarDeleteSlot"
+registers = ["r3"]
+jump_address_on_true = 0x82B08798
+
+[[entrypoint.midasm_hook]]
+address = 0x82B0825C
+name = "WweSuperstarStoreSlot"
+registers = ["r3"]
+jump_address_on_true = 0x82B08264
+
+[[entrypoint.midasm_hook]]
+address = 0x82B08300
+name = "WweSuperstarNamedSlot"
+registers = ["r3"]
+jump_address_on_true = 0x82B08308
+
+# The saves listing 0x82B20FB8: r29 = DLC packs + 15 (three times that for any device), then
+# 0x82B2100C mulli r11,r29,308 sizes a stack buffer and r29 goes to XamContentCreateEnumerator
+# as the number of items. Void.
+[[entrypoint.midasm_hook]]
+address = 0x82B2100C
+name = "WweSaveListingSize"
+registers = ["r29"]
+
+# An added attire's entrance (src/added_attires.cpp). SeqAct_GetAlternateCostumeID 0x82BBF228:
+# r30 = roster entry, 0x82BBF2DC lwz r11,332(r30) / addi r4,r31,80 / addi r5,r10,-18536 /
+# mr r3,r27 / addi r30,r11,1 is the number the level's switch gets. Void.
+[[entrypoint.midasm_hook]]
+address = 0x82BBF2E0
+name = "WweEntranceAttire"
+registers = ["r11", "r30"]

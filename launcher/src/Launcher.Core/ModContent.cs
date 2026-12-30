@@ -12,6 +12,9 @@ public sealed record ModContentFile(string Shown, string Path)
     /// renamed (package-rename spec). Null for any other file.
     /// </summary>
     public string? MadeAs { get; init; }
+
+    /// <summary>Whether Play writes a copy with its textures' format labels corrected (<see cref="PackageTextures"/>).</summary>
+    public bool FixTextures { get; init; }
 }
 
 /// <summary>The combined content a Play installs (load report): its phase and the official packs it took in.</summary>
@@ -19,6 +22,9 @@ public sealed record CombinedContentReport(int Phase, IReadOnlyList<DlcPack> Pac
 {
     /// <summary>The placeholder slots the content mods' roster entries fill, and which mod won each.</summary>
     public IReadOnlyList<RosterFill> Roster { get; init; } = [];
+
+    /// <summary>The attires added to the wrestlers, in load order.</summary>
+    public IReadOnlyList<AddedAttire> Attires { get; init; } = [];
 }
 
 /// <summary>
@@ -100,6 +106,7 @@ public sealed partial class ModLibrary
             }
             byName[name] = shown;
             string? madeAs = null;
+            var fixTextures = false;
             if (IsFragment(name) && known.KnowsConfigFiles && known.ConfigPathOf(FragmentTarget(name)) is null)
             {
                 problems.Add($"{shown} merges into {FragmentTarget(name)}, which the game doesn't have.");
@@ -130,6 +137,9 @@ public sealed partial class ModLibrary
                     }
                     if (renamed is not null) notes.Add(PackageOrigin.Note(name, renamed));
                     madeAs = renamed?.MadeAs;
+                    var mislabelled = PackageTextures.CheckFile(path);
+                    if (mislabelled.Count > 0) notes.Add(PackageTextures.Note(name, mislabelled));
+                    fixTextures = mislabelled.Count > 0;
                 }
             }
             catch (InvalidDataException)
@@ -142,7 +152,7 @@ public sealed partial class ModLibrary
                 problems.Add($"{shown} could not be read: {error.Message}");
                 continue;
             }
-            files.Add(new ModContentFile(shown, path) { MadeAs = madeAs });
+            files.Add(new ModContentFile(shown, path) { MadeAs = madeAs, FixTextures = fixTextures });
         }
         return files;
     }
@@ -202,6 +212,12 @@ public sealed partial class ModLibrary
 
         /// <summary>The package <see cref="Source"/> was made as: it is written renamed, not linked (package-rename spec).</summary>
         public string? MadeAs { get; init; }
+
+        /// <summary>Whether it is written with its textures' labels corrected, not linked.</summary>
+        public bool FixTextures { get; init; }
+
+        /// <summary>The attire <see cref="Source"/> is (<c>CHR_101_A</c>), and the added one it is written as (<c>CHR_101_D</c>).</summary>
+        public (string From, string To)? Attire { get; init; }
     }
 
     /// <summary>
@@ -247,7 +263,7 @@ public sealed partial class ModLibrary
         foreach (var mod in contentMods)
         {
             modNumber++;
-            foreach (var package in mod.DlcPackages) files[package.Name] = new(package.Path, null, mod, package.Name) { MadeAs = package.MadeAs };
+            foreach (var package in mod.DlcPackages) files[package.Name] = new(package.Path, null, mod, package.Name) { MadeAs = package.MadeAs, FixTextures = package.FixTextures };
             foreach (var file in mod.Content)
             {
                 var name = Path.GetFileName(file.Path);
@@ -267,10 +283,11 @@ public sealed partial class ModLibrary
                     else readOnly.Add(new(null, null, mod, file.Shown));
                     continue;
                 }
-                files[IsFragment(name) ? FragmentName(modNumber, name, files) : name] = new(file.Path, null, mod, file.Shown) { MadeAs = file.MadeAs };
+                files[IsFragment(name) ? FragmentName(modNumber, name, files) : name] = new(file.Path, null, mod, file.Shown) { MadeAs = file.MadeAs, FixTextures = file.FixTextures };
             }
         }
-        var roster = AddRoster(files, rosterFiles, AddCharacters);
+        var (attires, addedAttires) = AddAttires(files, contentMods);
+        var roster = AddRoster(files, rosterFiles, attires, AddCharacters);
         var gameIni = new StringBuilder("[GameDLCManager]\r\n")
             .Append(CultureInfo.InvariantCulture, $"PhaseID={phase}\r\n\r\n[AvailableCharacters]\r\n");
         foreach (var line in characters) gameIni.Append(line).Append("\r\n");
@@ -278,7 +295,7 @@ public sealed partial class ModLibrary
 
         var supplied = files.Values.Concat(readOnly).Where(file => file.Mod is not null)
             .ToLookup(file => file.Mod!.Id, file => file.Shown!, StringComparer.OrdinalIgnoreCase);
-        var report = new CombinedContentReport(phase, [.. packFiles.Select(entry => entry.Pack)]) { Roster = roster };
+        var report = new CombinedContentReport(phase, [.. packFiles.Select(entry => entry.Pack)]) { Roster = roster, Attires = addedAttires };
 
         var stamp = ContentStamp(packFiles.Select(entry => (entry.Pack.FileName, entry.Files)), contentMods);
         var built = Path.Combine(dlc.ContentDirectory, CombinedContentName);
@@ -319,8 +336,9 @@ public sealed partial class ModLibrary
         foreach (var mod in mods)
         {
             stamp.Append("mod ").Append(mod.Id).Append('\n');
-            foreach (var package in mod.DlcPackages) Add(StampLabel($"{PackagesFolderName}/{package.Name}", package.MadeAs), package.Path);
-            foreach (var file in mod.Content) Add(StampLabel(file.Shown, file.MadeAs), file.Path);
+            foreach (var package in mod.DlcPackages) Add(StampLabel($"{PackagesFolderName}/{package.Name}", package.MadeAs, package.FixTextures), package.Path);
+            foreach (var package in mod.AttirePackages) Add(StampLabel($"attire {package.Name}", package.MadeAs, package.FixTextures), package.Path);
+            foreach (var file in mod.Content) Add(StampLabel(file.Shown, file.MadeAs, file.FixTextures), file.Path);
         }
         return stamp.ToString();
     }
@@ -339,7 +357,8 @@ public sealed partial class ModLibrary
         {
             var target = Path.Combine(staged, name);
             if ((file.Bytes ?? file.Make?.Invoke()) is { } bytes) File.WriteAllBytes(target, bytes);
-            else if (file.MadeAs is { } madeAs) WriteRenamed(file.Source!, madeAs, target);
+            else if (file.Attire is { } attire) WriteEdited(file.Source!, target, attire.From, (input, output) => PackageRename.WriteAttire(input, attire.From, attire.To, output));
+            else if (file.MadeAs is not null || file.FixTextures) WriteEdited(file.Source!, file.MadeAs, target);
             else LinkOrCopy(file.Source!, target);
             if (name.EndsWith(".ini", StringComparison.OrdinalIgnoreCase)) continue;
             toc.Add(string.Create(CultureInfo.InvariantCulture, $"{new FileInfo(target).Length} {UncompressedSize(target)} 0 .\\{name} 0"));

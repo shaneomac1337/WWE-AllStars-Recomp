@@ -198,6 +198,48 @@ public sealed partial class ModLibrary
         return id;
     }
 
+    /// <summary>
+    /// Takes in what the player put in the mods folder by hand: archives and loose game files are
+    /// installed (the file moves to <c>.added</c> there), and new mods are turned on.
+    /// </summary>
+    /// <returns>What was added or refused, a line each.</returns>
+    public IReadOnlyList<string> AddDropped(CancellationToken cancel = default)
+    {
+        var lines = new List<string>();
+        if (!Directory.Exists(layout.ModsDirectory)) return lines;
+        var done = Path.Combine(layout.ModsDirectory, ".added");
+        foreach (var file in Directory.EnumerateFiles(layout.ModsDirectory).Order(StringComparer.OrdinalIgnoreCase).ToList())
+        {
+            var name = Path.GetFileName(file);
+            if (!PackageIntake.IsArchive(file) && !name.EndsWith(".xxx", StringComparison.OrdinalIgnoreCase)) continue;
+            try
+            {
+                using var intake = Inspect([file], cancel);
+                foreach (var mod in intake.Mods) Install(mod, cancel);
+                foreach (var wrap in intake.Wraps) Wrap(wrap, wrap.SuggestedName, cosmetic: false, cancel);
+                lines.AddRange(intake.Refusals.Select(refusal => $"Mod {name} was not added: {refusal.Reason}"));
+                if (intake.Mods.Count + intake.Wraps.Count == 0) continue;
+                Directory.CreateDirectory(done);
+                File.Move(file, Path.Combine(done, name), overwrite: true);
+            }
+            catch (Exception error) when (error is LauncherException or IOException or UnauthorizedAccessException)
+            {
+                lines.Add($"Mod {name} was not added: {error.Message}");
+            }
+        }
+        foreach (var mod in List().Where(mod => mod.IsNew))
+        {
+            if (mod.Problems.Count > 0)
+            {
+                lines.Add($"Mod {mod.Id} stays off: {string.Join(" ", mod.Problems)}");
+                continue;
+            }
+            SetEnabled(mod.Id, true);
+            lines.Add($"Mod {mod.Id} is on.");
+        }
+        return lines;
+    }
+
     /// <summary>The installed mod a manifest or wrap name would update, or null when it would be new.</summary>
     public ModInfo? Installed(string name) =>
         FolderNameFor(name) is { } id ? List().FirstOrDefault(mod => string.Equals(mod.Id, id, StringComparison.OrdinalIgnoreCase)) : null;

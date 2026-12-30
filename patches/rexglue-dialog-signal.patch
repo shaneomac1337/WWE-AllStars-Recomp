@@ -1,0 +1,127 @@
+diff --git a/src/kernel/xam/xam_ui.cpp b/src/kernel/xam/xam_ui.cpp
+index 80c64d3..73a3017 100644
+--- a/src/kernel/xam/xam_ui.cpp
++++ b/src/kernel/xam/xam_ui.cpp
+@@ -77,25 +77,27 @@ class XamDialog : public rex::ui::ImGuiDialog {
+ };
+ 
+ template <typename T>
+-X_RESULT xeXamDispatchDialog(T* dialog, std::function<X_RESULT(T*)> close_callback,
++X_RESULT xeXamDispatchDialog(std::function<T*()> create, std::function<X_RESULT(T*)> close_callback,
+                              uint32_t overlapped) {
+   auto pre = []() {
+     // Broadcast XN_SYS_UI = true
+     REX_KERNEL_STATE()->BroadcastNotification(0x9, true);
+   };
+-  auto run = [dialog, close_callback]() -> X_RESULT {
+-    X_RESULT result;
+-    dialog->set_close_callback(
+-        [&dialog, &result, &close_callback]() { result = close_callback(dialog); });
++  auto run = [create, close_callback]() -> X_RESULT {
++    X_RESULT result = X_ERROR_CANCELLED;
++    // The UI thread draws a dialog as soon as it exists, and a dialog that closes deletes itself.
++    // Create it there with its callback and fence, or it can be gone before this thread waits.
++    T* dialog = nullptr;
+     rex::thread::Fence fence;
+     rex::ui::WindowedAppContext* app_context = REX_KERNEL_STATE()->emulator()->app_context();
+-    if (app_context &&
+-        app_context->CallInUIThreadSynchronous([&dialog, &fence]() { dialog->Then(&fence); })) {
++    if (app_context && app_context->CallInUIThreadSynchronous([&]() {
++          dialog = create();
++          dialog->set_close_callback([&]() { result = close_callback(dialog); });
++          dialog->Then(&fence);
++        })) {
+       ++xam_dialogs_shown_;
+       fence.Wait();
+       --xam_dialogs_shown_;
+-    } else {
+-      delete dialog;
+     }
+     // dialog should be deleted at this point!
+     return result;
+@@ -117,27 +119,30 @@ X_RESULT xeXamDispatchDialog(T* dialog, std::function<X_RESULT(T*)> close_callba
+ }
+ 
+ template <typename T>
+-X_RESULT xeXamDispatchDialogEx(T* dialog,
++X_RESULT xeXamDispatchDialogEx(std::function<T*()> create,
+                                std::function<X_RESULT(T*, uint32_t&, uint32_t&)> close_callback,
+                                uint32_t overlapped) {
+   auto pre = []() {
+     // Broadcast XN_SYS_UI = true
+     REX_KERNEL_STATE()->BroadcastNotification(0x9, true);
+   };
+-  auto run = [dialog, close_callback](uint32_t& extended_error, uint32_t& length) -> X_RESULT {
+-    rex::ui::WindowedAppContext* app_context = REX_KERNEL_STATE()->emulator()->app_context();
+-    X_RESULT result;
+-    dialog->set_close_callback([&dialog, &result, &extended_error, &length, &close_callback]() {
+-      result = close_callback(dialog, extended_error, length);
+-    });
++  auto run = [create, close_callback](uint32_t& extended_error, uint32_t& length) -> X_RESULT {
++    X_RESULT result = X_ERROR_CANCELLED;
++    extended_error = X_ERROR_CANCELLED;
++    length = 0;
++    // See xeXamDispatchDialog: the dialog must not exist before its callback and fence do.
++    T* dialog = nullptr;
+     rex::thread::Fence fence;
+-    if (app_context &&
+-        app_context->CallInUIThreadSynchronous([&dialog, &fence]() { dialog->Then(&fence); })) {
++    rex::ui::WindowedAppContext* app_context = REX_KERNEL_STATE()->emulator()->app_context();
++    if (app_context && app_context->CallInUIThreadSynchronous([&]() {
++          dialog = create();
++          dialog->set_close_callback(
++              [&]() { result = close_callback(dialog, extended_error, length); });
++          dialog->Then(&fence);
++        })) {
+       ++xam_dialogs_shown_;
+       fence.Wait();
+       --xam_dialogs_shown_;
+-    } else {
+-      delete dialog;
+     }
+     // dialog should be deleted at this point!
+     return result;
+@@ -328,8 +333,10 @@ u32 XamShowMessageBoxUI_entry(u32 user_index, mapped_wstring title_ptr, mapped_w
+     ui::ImGuiDrawer* imgui_drawer = emulator->imgui_drawer();
+     if (imgui_drawer) {
+       result = xeXamDispatchDialog<MessageBoxDialog>(
+-          new MessageBoxDialog(imgui_drawer, title, text_str, buttons, active_button), close,
+-          overlapped.guest_address());
++          [=]() {
++            return new MessageBoxDialog(imgui_drawer, title, text_str, buttons, active_button);
++          },
++          close, overlapped.guest_address());
+     } else {
+       // Fallback to headless if no drawer available
+       auto run = [result_ptr, active_button]() -> X_RESULT {
+@@ -487,8 +494,10 @@ u32 XamShowKeyboardUI_entry(u32 user_index, u32 flags, mapped_wstring default_te
+     if (imgui_drawer) {
+       uint32_t buffer_length_safe = buffer_length + 1;  // +1 for null terminator, just in case
+       result = xeXamDispatchDialogEx<KeyboardInputDialog>(
+-          new KeyboardInputDialog(imgui_drawer, title_str, desc_str, def_text_str,
+-                                  buffer_length_safe),
++          [=]() {
++            return new KeyboardInputDialog(imgui_drawer, title_str, desc_str, def_text_str,
++                                           buffer_length_safe);
++          },
+           close, overlapped.guest_address());
+     } else {
+       // Fallback to headless
+@@ -530,10 +539,13 @@ void XamShowDirtyDiscErrorUI_entry(u32 user_index) {
+   ui::ImGuiDrawer* imgui_drawer = emulator->imgui_drawer();
+   if (imgui_drawer) {
+     xeXamDispatchDialog<MessageBoxDialog>(
+-        new MessageBoxDialog(imgui_drawer, "Disc Read Error",
+-                             "There's been an issue reading content from the game disc.\nThis is "
+-                             "likely caused by bad or unimplemented file IO calls.",
+-                             {"OK"}, 0),
++        [=]() {
++          return new MessageBoxDialog(
++              imgui_drawer, "Disc Read Error",
++              "There's been an issue reading content from the game disc.\nThis is "
++              "likely caused by bad or unimplemented file IO calls.",
++              {"OK"}, 0);
++        },
+         [](MessageBoxDialog*) -> X_RESULT { return X_ERROR_SUCCESS; }, 0);
+   } else {
+     // No UI available - log prominently and pause to let user see the error

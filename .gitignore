@@ -9,8 +9,7 @@
 # Title Update 2's files (update:), unpacked from the owner's own package.
 /updatedata/
 /dlc/
-/generated/*
-!/generated/rexglue.cmake
+/generated/
 /analysis/
 /.tools/
 /out/

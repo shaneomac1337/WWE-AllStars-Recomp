@@ -34,11 +34,14 @@ public static class ReleaseCheck
     /// <summary>The release folder's own name for the project's licence, under <c>licenses</c>.</summary>
     public const string LicenseFile = "licenses/WWEAllStarsRecomp-LICENSE.txt";
 
+    /// <summary>How RecompLauncher sets the game up, at the top of the zip.</summary>
+    public const string RecompLauncherFile = "recomplauncher.json";
+
     /// <summary>What a player needs from the zip (spec, "Folder layout"; ADR-0018 for the launcher's DLLs).</summary>
     public static IReadOnlyList<string> RequiredFiles { get; } =
     [
         "WWEAllStarsLauncher.exe", "libSkiaSharp.dll", "libHarfBuzzSharp.dll", "av_libglesv2.dll",
-        "README.txt", LicenseFile,
+        "README.txt", RecompLauncherFile, LicenseFile,
         "game/" + PortableLayout.GameExecutableName,
         "xenosrecomp/" + XenosRecompConverter.CompilerName,
         "xenosrecomp/" + XenosRecompConverter.IncludeName,
@@ -50,7 +53,7 @@ public static class ReleaseCheck
     /// </summary>
     private static readonly HashSet<string> PlayerDataFolders = new(StringComparer.OrdinalIgnoreCase)
     {
-        "gamedata", "gamedata.partial", "updatedata", "updatedata.partial", "userdata", "cache", "logs", "assets", "metadata",
+        LauncherOptions.RecompLauncherDataFolder, "gamedata", "gamedata.partial", "updatedata", "updatedata.partial", "userdata", "cache", "logs", "assets", "metadata",
     };
 
     /// <summary>
@@ -72,7 +75,7 @@ public static class ReleaseCheck
         if (byName[parts[^1]].FirstOrDefault() is { } named) return $"named like a game file ({named.Path})";
         if (StfsPackage.TryReadHeader(file) is not null)
             return "an Xbox 360 package (a title update or DLC): players add their own";
-        if (!ReleaseFileTypes.Contains(Path.GetExtension(path)))
+        if (path != RecompLauncherFile && !ReleaseFileTypes.Contains(Path.GetExtension(path)))
             return "not a program, DLL or text file: shaders, art, disc files and settings never ship";
         if (FromGame(file, bySize) is { } game) return $"a file from the disc or Title Update 2 ({game.Path})";
         return null;

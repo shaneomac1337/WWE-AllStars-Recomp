@@ -15,6 +15,7 @@
 #include "native/shader_topup.h"
 #include "native/topup_converter.h"
 #include "frame_clock.h"
+#include "recomp_achievements.h"
 #include "resolve_watch.h"
 #include "xma_stats.h"
 #ifdef WWE_D3D_SWEEP
@@ -615,6 +616,7 @@ REX_HOOK_RAW(sub_82DBDFF8) {
   __imp__sub_82DBDFF8(ctx, base);
   const uint64_t presents = g_presents.fetch_add(1, std::memory_order_relaxed) + 1;
   wwe::frame_clock::OnPresent(presents);
+  wwe::recomp_achievements::OnPresent();
   if (int64_t(presents) - 1 == REXCVAR_GET(wwe_exit_after_frame)) {
     // Frame numbers count presents before this one, as the dumps do.
     REXLOG_INFO("exit after frame {}", presents - 1);

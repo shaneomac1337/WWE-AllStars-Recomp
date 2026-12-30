@@ -7,30 +7,35 @@ namespace WweAllStars.Launcher.Core;
 /// <c>game</c> (the game exe and its DLLs), <c>gamedata</c> (the extracted disc),
 /// <c>updatedata</c> (Title Update 2, always next to <c>gamedata</c>),
 /// <c>userdata</c>, <c>mods</c>, <c>cache</c> and <c>logs</c>. The game data folder and the game exe
-/// can be put elsewhere; the other folders stay beside the launcher.
+/// can be put elsewhere, and so can everything the launcher and the game write
+/// (<see cref="DataRoot"/>); the programs stay beside the launcher.
 /// </summary>
 public sealed class PortableLayout
 {
-    public PortableLayout(string root, string? gameDataDirectory = null, string? gameExecutable = null)
+    public PortableLayout(string root, string? gameDataDirectory = null, string? gameExecutable = null,
+        string? dataDirectory = null)
     {
         Root = Path.GetFullPath(root);
-        GameDataDirectory = Path.GetFullPath(gameDataDirectory ?? Path.Combine(Root, "gamedata"));
+        DataRoot = Path.GetFullPath(dataDirectory ?? Root);
+        GameDataDirectory = Path.GetFullPath(gameDataDirectory ?? Path.Combine(DataRoot, "gamedata"));
         GameExecutable = Path.GetFullPath(gameExecutable ?? Path.Combine(Root, "game", GameExecutableName));
     }
 
     public const string GameExecutableName = "wweallstars.exe";
 
     public string Root { get; }
+    /// <summary>Holds every folder that is written to: the launcher's own, or the one another launcher gives.</summary>
+    public string DataRoot { get; }
     public string GameExecutable { get; }
     public string GameDirectory => Path.GetDirectoryName(GameExecutable)!;
     public string GameDataDirectory { get; }
     /// <summary>Title Update 2's files, next to the game data folder; the game mounts them as <c>update:</c>.</summary>
     public string UpdateDataDirectory => TitleUpdateSetup.UpdateDataDirectory(GameDataDirectory);
-    public string UserDataDirectory => Path.Combine(Root, "userdata");
-    public string CacheDirectory => Path.Combine(Root, "cache");
-    public string LogsDirectory => Path.Combine(Root, "logs");
+    public string UserDataDirectory => Path.Combine(DataRoot, "userdata");
+    public string CacheDirectory => Path.Combine(DataRoot, "cache");
+    public string LogsDirectory => Path.Combine(DataRoot, "logs");
     /// <summary>The player's mods and their load order (modding spec, "Location").</summary>
-    public string ModsDirectory => Path.Combine(Root, "mods");
+    public string ModsDirectory => Path.Combine(DataRoot, "mods");
 
     /// <summary><c>shader_common.h</c> and <c>dxcompiler.dll</c> for the game's shader converter, shipped in the release zip.</summary>
     public string ShaderConverterDirectory => Path.Combine(Root, "xenosrecomp");

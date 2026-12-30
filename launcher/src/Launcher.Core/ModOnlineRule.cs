@@ -51,16 +51,18 @@ public static class ModOnlineRule
     /// A mod's kind: cosmetic only when its manifest says so and it touches nothing on the
     /// gameplay list (a <c>config/</c> edit, a <c>content/</c> part or a gameplay-list package). The reason is set when
     /// a mod declared cosmetic is forced to gameplay. <paramref name="dlcPackages"/> are the packages
-    /// an installed official pack also ships: they go into the combined content, which is offline only.
+    /// an installed official pack also ships: they go into the combined content, which is offline only,
+    /// and so do the attires of a mod with <paramref name="addsAttires"/>.
     /// </summary>
     internal static (ModKind Kind, string? ForcedReason) Classify(
         ModManifest? manifest, IReadOnlyList<ModPackage> packages, bool editsConfig, bool addsContent = false,
-        IReadOnlyList<ModPackage>? dlcPackages = null)
+        IReadOnlyList<ModPackage>? dlcPackages = null, bool addsAttires = false)
     {
         if (manifest?.Kind != ModKind.Cosmetic) return (ModKind.Gameplay, null);
         var touches = new List<string>();
         if (editsConfig) touches.Add("it changes config");
         if (addsContent) touches.Add("it adds content (new wrestlers), which is offline only");
+        if (addsAttires) touches.Add("it adds attires, which is offline only");
         if (dlcPackages is { Count: > 0 })
             touches.Add($"it replaces {string.Join(", ", dlcPackages.Select(package => package.Name))}, which an installed DLC pack ships; that loads offline only");
         var gameplay = packages.Select(package => package.Name).Where(IsGameplayPackage).ToList();
@@ -87,6 +89,7 @@ public static class ModOnlineRule
     /// </summary>
     public static string KindLine(ModInfo mod, bool online) => mod.Kind == ModKind.Cosmetic
         ? "Cosmetic: also loads in online play."
+        : mod.AddsAttires ? mod.IsOffForOnline(online) ? "Gameplay." : "Offline only: added attires are left out of online play."
         : mod.ForcedGameplayReason is { } reason ? $"Gameplay. {reason}"
         : mod.IsOffForOnline(online) ? "Gameplay." : "Gameplay: left out of online play.";
 }

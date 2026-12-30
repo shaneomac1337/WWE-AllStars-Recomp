@@ -300,7 +300,7 @@ public sealed class PackageOriginTests : IDisposable
         Assert.Equal(first.AddHours(-1), File.GetLastWriteTimeUtc(written));
     }
 
-    private static readonly string Disc = FindDisc();
+    internal static readonly string Disc = FindDisc();
 
     [Fact]
     public void Every_disc_package_passes_under_its_own_name()
